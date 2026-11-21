@@ -8,4 +8,4 @@
  * To restore the feature: set `PROPOSAL_BUILDER_UI_ENABLED` to `true` and ship.
  * Introduced on branch `hide-proposal-builder` — revert that commit if preferred.
  */
-export const PROPOSAL_BUILDER_UI_ENABLED = false;
+export const PROPOSAL_BUILDER_UI_ENABLED = true;
