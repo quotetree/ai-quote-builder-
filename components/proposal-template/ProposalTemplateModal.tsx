@@ -15,6 +15,13 @@ import ProposalFieldManager from "./ProposalFieldManager";
 import ProposalRecipientsPanel from "./ProposalRecipientsPanel";
 import ProposalShareLinkModal from "./ProposalShareLinkModal";
 import ProposalGeneratorModal, { ProposalOption } from "./ProposalGeneratorModal";
+import {
+  STANDARD_VARIABLE_NAMES,
+  clearStandardFieldContent,
+  getStandardFieldValues,
+  isStandardVariable,
+  mergeStandardFields,
+} from "@/lib/proposal/standardFields";
 
 type ActiveTab = "editor" | "view" | "recipients";
 
@@ -180,14 +187,14 @@ export default function ProposalTemplateModal({
   const [activeTab, setActiveTab] = useState<ActiveTab>("editor");
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [insertAfterId, setInsertAfterId] = useState<string | null>(null);
-  const DEFAULT_CUSTOM_VARIABLES = [
-    "Client.Name",
-    "Client.Company",
-    "Client.Email",
-    "Project.Title",
-    "Project.Date",
-  ];
+  // Standard fields (Client.Name, Client.Company, Sender.Name, Sender.Company,
+  // Installation.Address) are always present and auto-filled from the project.
+  const DEFAULT_CUSTOM_VARIABLES = mergeStandardFields(["Client.Email", "Project.Title", "Project.Date"]);
   const [customVariables, setCustomVariables] = useState<string[]>(DEFAULT_CUSTOM_VARIABLES);
+  // Standard-field values from the current project's client details, keyed by variable name.
+  const [projectFieldValues, setProjectFieldValues] = useState<Record<string, string>>({});
+  // Element ids already auto-filled this session, so a user who clears a field isn't overridden.
+  const autoFilledIdsRef = useRef<Set<string>>(new Set());
   // Whether the initial load from localStorage has happened yet (prevents
   // saving the default list back to storage before reading what's stored).
   const varsLoadedRef = useRef(false);
@@ -282,6 +289,7 @@ export default function ProposalTemplateModal({
     updateElementContent,
     updateElementVariableName,
     syncCustomVarContentByName,
+    fillCustomVarElements,
     duplicateElement,
     deleteElement,
     setSelectedElementId,
@@ -450,6 +458,7 @@ export default function ProposalTemplateModal({
       pagesLoadedRef.current = false;
       autosaveReadyRef.current = false;
       pristineSnapshotRef.current = null;
+      autoFilledIdsRef.current = new Set();
       setProposalSaved(true);
       setProposalSaving(false);
       let deferAutosave = false;
@@ -721,12 +730,16 @@ export default function ProposalTemplateModal({
           .single();
         if (!targetQ) throw new Error("Quote not found");
 
-        let cloned = cloneProposalPagesForQuote(
-          sourcePages,
-          sourceQuoteId,
-          quoteId,
-          targetQ.quote_name ?? "",
-          targetQ.quote_number ?? ""
+        // Standard fields (client, sender, address) belong to the source project — blank them
+        // so they're re-filled from THIS project instead of carrying over another client's details.
+        let cloned = clearStandardFieldContent(
+          cloneProposalPagesForQuote(
+            sourcePages,
+            sourceQuoteId,
+            quoteId,
+            targetQ.quote_name ?? "",
+            targetQ.quote_number ?? ""
+          )
         );
 
         const hasPlaceholders = cloned.some((p) => p.quoteId === QUOTE_PLACEHOLDER_ID);
@@ -924,7 +937,8 @@ export default function ProposalTemplateModal({
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setCustomVariables(parsed);
+          // Older saved lists predate the standard fields — make sure they're always included.
+          setCustomVariables(mergeStandardFields(parsed));
         }
       }
     } catch {
@@ -942,6 +956,68 @@ export default function ProposalTemplateModal({
       // storage quota exceeded — ignore
     }
   }, [customVariables, organizationId]);
+
+  // ── Standard fields: load the project's client details ─────────────────────
+  // Only for quote-specific proposals. Reads with select("*") so this still works
+  // (returning no values) if the client-details migration hasn't been applied yet.
+  useEffect(() => {
+    if (!isOpen || !quoteId) {
+      setProjectFieldValues({});
+      return;
+    }
+    let mounted = true;
+    (async () => {
+      try {
+        let resolvedProjectId = projectId;
+        if (!resolvedProjectId) {
+          const { data: q } = await supabase
+            .from("quotes")
+            .select("project_id")
+            .eq("id", quoteId)
+            .maybeSingle();
+          resolvedProjectId = (q?.project_id as string | undefined) ?? undefined;
+        }
+        if (!resolvedProjectId) return;
+
+        const { data } = await supabase
+          .from("projects")
+          .select("*")
+          .eq("id", resolvedProjectId)
+          .maybeSingle();
+        if (mounted) setProjectFieldValues(getStandardFieldValues(data));
+      } catch (err) {
+        console.warn("[standard fields] could not load project details:", err);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [isOpen, quoteId, projectId, supabase]);
+
+  // ── Standard fields: auto-fill matching variable elements ───────────────────
+  // Fills empty Client/Sender/Installation variable elements from the project.
+  // Never overwrites content the user already typed, never re-fills a field the
+  // user later cleared, and leaves sent/signed documents untouched.
+  useEffect(() => {
+    const documentLocked =
+      signatureStatus === "sent" || signatureStatus === "viewed" || signatureStatus === "completed";
+    if (!quoteId || initializing || showProposalGenerator || documentLocked) return;
+    if (Object.keys(projectFieldValues).length === 0) return;
+
+    const targets: Record<string, string> = {};
+    for (const page of pages) {
+      for (const el of page.elements) {
+        if (el.type !== "custom_variable" || !el.variableName) continue;
+        if (autoFilledIdsRef.current.has(el.id)) continue;
+        const value = projectFieldValues[el.variableName];
+        if (!value) continue;
+        autoFilledIdsRef.current.add(el.id);
+        if ((el.content ?? "").trim()) continue; // user content wins
+        targets[el.id] = value;
+      }
+    }
+    if (Object.keys(targets).length > 0) fillCustomVarElements(targets);
+  }, [pages, projectFieldValues, quoteId, initializing, showProposalGenerator, signatureStatus, fillCustomVarElements]);
 
   // Auto-save proposal (pages + recipients) whenever content changes
   useEffect(() => {
@@ -1399,6 +1475,7 @@ export default function ProposalTemplateModal({
 
   /** Remove a custom variable from the org-level list. */
   const handleDeleteVariable = (name: string) => {
+    if (isStandardVariable(name)) return; // standard fields are permanent
     setCustomVariables((prev) => prev.filter((v) => v !== name));
   };
 
@@ -1406,6 +1483,8 @@ export default function ProposalTemplateModal({
   const handleRenameVariable = (oldName: string, newName: string) => {
     const trimmed = newName.trim();
     if (!trimmed) return;
+    // Standard fields can't be renamed, and no other variable may take a standard name.
+    if (isStandardVariable(oldName) || isStandardVariable(trimmed)) return;
     setCustomVariables((prev) =>
       prev.map((v) => (v === oldName ? trimmed : v))
     );
@@ -2088,6 +2167,7 @@ export default function ProposalTemplateModal({
                   anchorX={quickAddAnchor.x}
                   anchorY={quickAddAnchor.y}
                   customVariables={customVariables}
+                  lockedVariables={STANDARD_VARIABLE_NAMES}
                   onAdd={handleAddElement}
                   onClose={() => { setShowQuickAdd(false); setInsertAfterId(null); }}
                   onAddVariable={handleAddVariableToDoc}

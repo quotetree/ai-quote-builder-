@@ -464,6 +464,32 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
     [commitPages]
   );
 
+  /**
+   * Sets the content of specific `custom_variable` elements (keyed by element id).
+   * Used to auto-fill standard fields from the project's client details. This is
+   * a system fill, not a user edit, so it intentionally skips the undo history.
+   */
+  const fillCustomVarElements = useCallback((contentById: Record<string, string>) => {
+    setPages((prev) => {
+      let changed = false;
+      const next = prev.map((page) => {
+        let pageChanged = false;
+        const elements = page.elements.map((el) => {
+          const content = contentById[el.id];
+          if (el.type !== "custom_variable" || content === undefined || el.content === content) {
+            return el;
+          }
+          pageChanged = true;
+          return { ...el, content };
+        });
+        if (!pageChanged) return page;
+        changed = true;
+        return { ...page, elements };
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
   const duplicateElement = useCallback(
     (elementId: string, pageIndex: number = activePageIndex) => {
       const id = generateId();
@@ -765,6 +791,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
     updateElementStyles,
     updateElementVariableName,
     syncCustomVarContentByName,
+    fillCustomVarElements,
     duplicateElement,
     deleteElement,
     addPage,

@@ -15,9 +15,17 @@ import { AttachmentChips } from "@/components/AttachmentChips";
 import OnboardingBanner, {
   markOnboardingComplete,
 } from "@/components/plg/OnboardingBanner";
+import ProjectClientDetailsFields from "@/components/ProjectClientDetailsFields";
+import {
+  EMPTY_PROJECT_CLIENT_DETAILS,
+  type ProjectClientDetails,
+} from "@/lib/proposal/standardFields";
 
 export default function DashboardPage() {
   const [projectName, setProjectName] = useState("");
+  const [clientDetails, setClientDetails] = useState<ProjectClientDetails>(
+    EMPTY_PROJECT_CLIENT_DETAILS
+  );
   const [creating, setCreating] = useState(false);
   const [projectInputFocused, setProjectInputFocused] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState(false);
@@ -177,7 +185,7 @@ export default function DashboardPage() {
 
     setCreating(true);
     try {
-      const project = await createProject(projectName.trim(), []);
+      const project = await createProject(projectName.trim(), [], clientDetails);
       if (project) {
         const { failureCount } = await uploadFilesToProject(project.id);
         await trackProjectCreated(project.id, project.project_name);
@@ -191,6 +199,7 @@ export default function DashboardPage() {
         // Notify sidebar to refresh project list without blocking navigation
         window.dispatchEvent(new CustomEvent("projectUpdated"));
         setProjectName("");
+        setClientDetails(EMPTY_PROJECT_CLIENT_DETAILS);
         setProjectInputFocused(false);
       }
     } catch (error: any) {
@@ -270,6 +279,15 @@ export default function DashboardPage() {
               />
             </div>
           </div>
+        </div>
+
+        {/* Client / sender / installation details — feed the proposal builder's standard fields */}
+        <div className="mb-8">
+          <ProjectClientDetailsFields
+            value={clientDetails}
+            onChange={setClientDetails}
+            disabled={creating}
+          />
         </div>
 
         {/* Create Button */}

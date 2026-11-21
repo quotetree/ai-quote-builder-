@@ -46,6 +46,8 @@ interface ProposalQuickAddProps {
   /** Screen Y of the trigger button's top edge */
   anchorY: number;
   customVariables: string[];
+  /** Standard fields: shown in the list but can't be renamed or deleted. */
+  lockedVariables?: readonly string[];
   onAdd: (type: ElementType) => void;
   onClose: () => void;
   onAddVariable: (variableName: string) => void;
@@ -79,6 +81,7 @@ export default function ProposalQuickAdd({
   anchorX,
   anchorY,
   customVariables,
+  lockedVariables = [],
   onAdd,
   onClose,
   onAddVariable,
@@ -305,7 +308,9 @@ export default function ProposalQuickAdd({
             </p>
           ) : (
             <div className="space-y-0.5">
-              {filteredVars.map((v) => (
+              {filteredVars.map((v) => {
+                const isLocked = lockedVariables.includes(v);
+                return (
                 <div key={v} className="relative group flex items-center rounded-lg hover:bg-green-50 transition-colors">
                   {/* Click-to-insert area */}
                   <button
@@ -318,7 +323,18 @@ export default function ProposalQuickAdd({
                     {`{{${v}}}`}
                   </button>
 
+                  {/* Standard fields are permanent — no rename/delete menu */}
+                  {isLocked && (
+                    <span
+                      className="flex-shrink-0 mr-2 text-[10px] font-medium uppercase tracking-wide text-gray-400"
+                      title="Standard field — filled automatically from the project"
+                    >
+                      Standard
+                    </span>
+                  )}
+
                   {/* ⋯ menu trigger */}
+                  {!isLocked && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -329,9 +345,10 @@ export default function ProposalQuickAdd({
                   >
                     <MoreHorizontal size={13} />
                   </button>
+                  )}
 
                   {/* Inline dropdown — opens upward so it's never clipped */}
-                  {activeVarMenu === v && (
+                  {!isLocked && activeVarMenu === v && (
                     <div
                       className="absolute right-0 bottom-full mb-0.5 z-[100] w-36 bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden"
                       onClick={(e) => e.stopPropagation()}
@@ -361,7 +378,8 @@ export default function ProposalQuickAdd({
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

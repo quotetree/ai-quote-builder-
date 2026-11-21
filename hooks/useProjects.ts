@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Project } from "@/types/database";
+import type { ProjectClientDetails, ProjectDetailKey } from "@/lib/proposal/standardFields";
 
 type FetchProjectsOptions = {
   silent?: boolean;
@@ -50,7 +51,11 @@ export function useProjects() {
     }
   }
 
-  async function createProject(name: string, families: string[]) {
+  async function createProject(
+    name: string,
+    families: string[],
+    details?: Partial<ProjectClientDetails>
+  ) {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
@@ -66,6 +71,14 @@ export function useProjects() {
         throw new Error("Organization membership not found. Please refresh and try again.");
       }
 
+      // Only send client/sender/installation columns the user actually filled in,
+      // so projects created without them behave exactly as before.
+      const detailColumns: Partial<ProjectClientDetails> = {};
+      for (const key of Object.keys(details ?? {}) as ProjectDetailKey[]) {
+        const value = details?.[key]?.trim();
+        if (value) detailColumns[key] = value;
+      }
+
       const { data, error } = await supabase
         .from("projects")
         .insert({
@@ -73,6 +86,7 @@ export function useProjects() {
           organization_id: membership.organization_id,
           project_name: name,
           product_families: families,
+          ...detailColumns,
         })
         .select()
         .single();

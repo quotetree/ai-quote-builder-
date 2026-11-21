@@ -190,6 +190,12 @@ export interface Project {
   updated_at: string;
   share_token?: string | null;
   share_token_created_at?: string | null;
+  // Proposal standard fields (captured on the Create Project sheet)
+  client_name?: string | null;
+  client_company?: string | null;
+  sender_name?: string | null;
+  sender_company?: string | null;
+  installation_address?: string | null;
 }
 
 export interface ChatMessage {
