@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { ElementType, ELEMENT_LABELS } from "./proposalTemplateTypes";
+import { STANDARD_PROPOSAL_FIELDS } from "@/lib/proposal/standardFields";
 
 export interface QuoteOption {
   id: string;
@@ -480,12 +481,20 @@ export default function ProposalQuickAdd({
   }
 
   /* ── Main element picker view ── */
-  const { top, left } = calcPosition(anchorX, anchorY, 380);
+  const MAIN_VIEW_HEIGHT = 600;
+  const { top, left } = calcPosition(anchorX, anchorY, MAIN_VIEW_HEIGHT);
   return (
     <div
       ref={ref}
-      style={{ position: "fixed", top, left, width: POPOVER_WIDTH, zIndex: 9999 }}
-      className="bg-white border border-gray-200 rounded-xl shadow-2xl py-2"
+      style={{
+        position: "fixed",
+        top,
+        left,
+        width: POPOVER_WIDTH,
+        maxHeight: `min(${MAIN_VIEW_HEIGHT}px, calc(100vh - ${MARGIN * 2}px))`,
+        zIndex: 9999,
+      }}
+      className="bg-white border border-gray-200 rounded-xl shadow-2xl py-2 overflow-y-auto"
     >
       <div className="flex items-center justify-between px-4 py-1.5 border-b border-gray-100 mb-1">
         <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
@@ -513,6 +522,34 @@ export default function ProposalQuickAdd({
           <div>
             <p className="font-medium leading-tight">{ELEMENT_LABELS[type]}</p>
             <p className="text-xs text-gray-400 leading-tight">{description}</p>
+          </div>
+        </button>
+      ))}
+
+      {/* Standard fields — insert directly; auto-filled from the project's client details */}
+      <div className="px-4 pt-2 pb-1 mt-1 border-t border-gray-100">
+        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+          Standard fields
+        </span>
+      </div>
+      {STANDARD_PROPOSAL_FIELDS.map((field) => (
+        <button
+          key={field.variableName}
+          onClick={() => {
+            onAddVariable(field.variableName);
+            onClose();
+          }}
+          className="w-full flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-green-50 transition-colors text-left"
+          title="Filled in automatically from the project"
+        >
+          <span className="text-gray-500 flex-shrink-0">
+            <Variable size={16} />
+          </span>
+          <div className="min-w-0">
+            <p className="font-medium leading-tight">{field.label}</p>
+            <p className="text-xs font-mono text-green-700 leading-tight truncate">
+              {`{{${field.variableName}}}`}
+            </p>
           </div>
         </button>
       ))}
