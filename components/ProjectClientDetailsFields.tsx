@@ -180,17 +180,6 @@ export default function ProjectClientDetailsFields({
 
   const setField = (key: ProjectDetailKey, next: string) => onChange({ ...value, [key]: next });
 
-  // ── Existing customer dropdown (company + contact pairs) ──
-  const selectedClientIndex = clients.findIndex(
-    (c) => sameText(c.company, value.client_company) && sameText(c.name, value.client_name)
-  );
-
-  const handlePickCustomer = (indexStr: string) => {
-    const client = clients[Number(indexStr)];
-    if (!client) return;
-    onChange({ ...value, client_company: client.company, client_name: client.name });
-  };
-
   // ── Accounts (company) suggestions ──
   const companyOptions = useMemo(() => {
     const contactsByCompany = new Map<string, { company: string; names: string[] }>();
@@ -255,27 +244,6 @@ export default function ProjectClientDetailsFields({
           client name and company are saved so you can pick them next time.
         </p>
       </div>
-
-      {clients.length > 0 && (
-        <div className="mb-4">
-          <label className="block text-xs font-medium text-gray-500 mb-1.5 px-1">
-            Existing customer
-          </label>
-          <select
-            value={selectedClientIndex >= 0 ? String(selectedClientIndex) : ""}
-            disabled={disabled}
-            onChange={(e) => handlePickCustomer(e.target.value)}
-            className={`${INPUT_CLASS} appearance-none cursor-pointer`}
-          >
-            <option value="">Select an existing customer…</option>
-            {clients.map((c, i) => (
-              <option key={`${c.company}|${c.name}`} value={String(i)}>
-                {[c.company, c.name].filter(Boolean).join(" — ")}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <SuggestInput
