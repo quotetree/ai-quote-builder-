@@ -239,10 +239,6 @@ export default function ProjectClientDetailsFields({
     <div className="text-left">
       <div className="mb-4 px-1">
         <h2 className="text-sm font-semibold text-gray-700">Proposal details</h2>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Optional. Anything you fill in here is added to your proposal automatically, and the
-          client name and company are saved so you can pick them next time.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
