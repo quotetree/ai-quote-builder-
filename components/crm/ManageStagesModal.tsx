@@ -102,7 +102,7 @@ function StageRow({
         ))}
       </select>
 
-      <span className="w-8 text-center text-xs text-gray-400 flex-shrink-0" title="Opportunities in this stage">
+      <span className="w-8 text-center text-xs text-gray-400 flex-shrink-0" title="Projects in this stage">
         {count}
       </span>
 
@@ -189,7 +189,7 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
       }
     >
       <p className="text-[13px] text-gray-500 mb-3">
-        Stages are the columns on your opportunity board. Rename, reorder, set win probability, or mark which stages
+        Stages are the columns on your project board. Rename, reorder, set win probability, or mark which stages
         close a deal.
       </p>
 
@@ -221,8 +221,8 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
           <p className="text-[13px] text-gray-800">
             Delete <strong>{pendingDelete.name}</strong>?
             {pendingCount > 0
-              ? ` ${pendingCount} opportunit${pendingCount === 1 ? "y is" : "ies are"} in this stage — choose where to move ${pendingCount === 1 ? "it" : "them"}.`
-              : " No opportunities are in this stage."}
+              ? ` ${pendingCount} project${pendingCount === 1 ? " is" : "s are"} in this stage — choose where to move ${pendingCount === 1 ? "it" : "them"}.`
+              : " No projects are in this stage."}
           </p>
           {pendingCount > 0 && (
             <select value={moveTo} onChange={(e) => setMoveTo(e.target.value)} className={`${inputClass} mt-2`}>

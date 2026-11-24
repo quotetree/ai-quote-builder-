@@ -57,7 +57,7 @@ export default function OpportunityDetail() {
     return pool.map((c) => ({ value: c.id, label: contactDisplayName(c), sublabel: c.title ?? undefined }));
   }, [contacts, opp?.account_id]);
 
-  if (!opp) return <NotFound what="Opportunity" backHref="/crm" />;
+  if (!opp) return <NotFound what="Project" backHref="/crm" />;
 
   const stage = stageById(opp.stage_id);
   const stageIndex = stages.findIndex((s) => s.id === opp.stage_id);
@@ -99,10 +99,10 @@ export default function OpportunityDetail() {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${opp.name}"? The linked project folder (if any) is kept.`)) return;
+    if (!window.confirm(`Delete "${opp.name}"? The linked quote folder (if any) is kept.`)) return;
     try {
       await deleteOpportunity(opp.id);
-      toast.success("Opportunity deleted");
+      toast.success("Project deleted");
       router.push("/crm");
     } catch (err) {
       toast.error((err as Error).message);
@@ -115,7 +115,7 @@ export default function OpportunityDetail() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Opportunities", href: "/crm" }, { label: opp.name }]}
+        breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Projects", href: "/crm" }, { label: opp.name }]}
         title={opp.name}
         badges={<Pill tone={statusTone}>{opp.status === "open" ? "Open" : opp.status === "won" ? "Won" : "Lost"}</Pill>}
         subtitle={
@@ -125,7 +125,7 @@ export default function OpportunityDetail() {
                 {account.name}
               </Link>
             ) : (
-              <span>No account</span>
+              <span className="text-gray-400">NA</span>
             )}
             {sep}
             <span className="text-gray-900 font-medium">{formatMoney(opp.amount)}</span>
@@ -143,10 +143,10 @@ export default function OpportunityDetail() {
           <>
             <button type="button" onClick={() => void openProject()} disabled={busy} className={btnSecondary}>
               {opp.project_id ? <ExternalLink size={14} /> : <FolderPlus size={14} />}
-              {opp.project_id ? "Open project" : "Create project"}
+              {opp.project_id ? "Open quote folder" : "Create quote folder"}
             </button>
             <OverflowMenu
-              items={[{ label: "Delete opportunity", icon: Trash2, danger: true, onClick: () => void remove() }]}
+              items={[{ label: "Delete project", icon: Trash2, danger: true, onClick: () => void remove() }]}
             />
           </>
         }
@@ -189,7 +189,7 @@ export default function OpportunityDetail() {
           type="button"
           onClick={() => void markComplete()}
           disabled={!nextStage}
-          title={nextStage ? `Advance to ${nextStage.name}` : "This opportunity is already closed"}
+          title={nextStage ? `Advance to ${nextStage.name}` : "This project is already closed"}
           className={`${btnPrimary} flex-shrink-0`}
         >
           <Check size={14} /> Mark stage complete
@@ -199,7 +199,7 @@ export default function OpportunityDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
         {/* Left column */}
         <div className="space-y-4 min-w-0">
-          <DetailCard title="Opportunity details">
+          <DetailCard title="Project details">
             <DetailSection title="Deal">
               <EditableField
                 label="Name"
@@ -243,7 +243,7 @@ export default function OpportunityDetail() {
                   inline
                   value={opp.account_id}
                   options={accountOptions}
-                  emptyLabel="No account"
+                  emptyLabel="NA"
                   onChange={(v) =>
                     void run(async () => {
                       const current = contactById(opp.contact_id);
@@ -258,7 +258,7 @@ export default function OpportunityDetail() {
                   inline
                   value={opp.contact_id}
                   options={contactOptions}
-                  emptyLabel="No contact"
+                  emptyLabel="NA"
                   onChange={(v) =>
                     void run(async () => {
                       const picked = contactById(v);
@@ -332,16 +332,16 @@ export default function OpportunityDetail() {
           documents={
             <EmptyState
               icon={opp.project_id ? ExternalLink : FolderPlus}
-              title={opp.project_id ? "Quotes and proposal live in the project folder" : "No project folder yet"}
+              title={opp.project_id ? "Quotes and proposal live in the quote folder" : "No quote folder yet"}
               description={
                 opp.project_id
-                  ? "Open the project to build quotes and the proposal for this deal."
-                  : "Create a project folder to start quoting this opportunity."
+                  ? "Open the quote folder to build quotes and the proposal for this project."
+                  : "Create a quote folder to start quoting this project."
               }
               action={
                 <button type="button" onClick={() => void openProject()} disabled={busy} className={btnPrimary}>
                   {opp.project_id ? <ExternalLink size={14} /> : <FolderPlus size={14} />}
-                  {opp.project_id ? "Open project" : "Create project folder"}
+                  {opp.project_id ? "Open quote folder" : "Create quote folder"}
                 </button>
               }
             />

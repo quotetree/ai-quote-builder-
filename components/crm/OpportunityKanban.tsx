@@ -86,7 +86,7 @@ export default function OpportunityKanban({
               <button
                 type="button"
                 onClick={() => onAdd(stage.id)}
-                aria-label={`Add opportunity to ${stage.name}`}
+                aria-label={`Add project to ${stage.name}`}
                 className={`${btnIcon} !h-6 !w-6`}
               >
                 <Plus size={14} />
@@ -127,13 +127,13 @@ export default function OpportunityKanban({
                     } ${overCard === o.id ? "border-green-600" : "border-gray-200"}`}
                   >
                     <Link
-                      href={`/crm/opportunities/${o.id}`}
+                      href={`/crm/projects/${o.id}`}
                       draggable={false}
                       className="block text-[13px] font-medium leading-snug text-gray-900 hover:underline line-clamp-2"
                     >
                       {o.name}
                     </Link>
-                    <p className="text-xs text-gray-500 mt-0.5 truncate">{accountById(o.account_id)?.name ?? "No account"}</p>
+                    <p className="text-xs text-gray-500 mt-0.5 truncate">{accountById(o.account_id)?.name ?? "NA"}</p>
                     <div className="flex items-center justify-between mt-2">
                       <span className="text-[13px] font-medium text-gray-900 tabular-nums">{formatMoneyCompact(o.amount)}</span>
                       <span className="flex items-center gap-2 text-[11px] text-gray-400">
@@ -144,7 +144,7 @@ export default function OpportunityKanban({
                   </article>
                 );
               })}
-              {items.length === 0 && <p className="text-xs text-gray-400 text-center py-3">No opportunities</p>}
+              {items.length === 0 && <p className="text-xs text-gray-400 text-center py-3">No projects</p>}
             </div>
           </section>
         );

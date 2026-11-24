@@ -24,13 +24,13 @@ import { contactDisplayName, formatMoney } from "@/lib/crm/constants";
 import type { CrmLayout, CrmView } from "@/types/crm";
 
 const VIEW_LABELS: Record<CrmView, string> = {
-  opportunities: "Opportunities",
+  opportunities: "Projects",
   accounts: "Accounts",
   contacts: "Contacts",
 };
 
 const NEW_LABELS: Record<CrmView, string> = {
-  opportunities: "Opportunity",
+  opportunities: "Project",
   accounts: "Account",
   contacts: "Contact",
 };
@@ -171,8 +171,8 @@ export default function CrmDashboard() {
 
   const count =
     view === "opportunities" ? filteredOpportunities.length : view === "accounts" ? filteredAccounts.length : filteredContacts.length;
-  const noun = view === "opportunities" ? "opportunit" : view === "accounts" ? "account" : "contact";
-  const countLabel = `${count} ${noun}${view === "opportunities" ? (count === 1 ? "y" : "ies") : count === 1 ? "" : "s"}`;
+  const noun = view === "opportunities" ? "project" : view === "accounts" ? "account" : "contact";
+  const countLabel = `${count} ${noun}${count === 1 ? "" : "s"}`;
 
   const openNew = () => {
     if (view === "opportunities") setModal({ kind: "opportunity" });
@@ -316,7 +316,7 @@ export default function CrmDashboard() {
         <NewOpportunityModal
           defaultStageId={modal.stageId ?? null}
           onClose={() => setModal(null)}
-          onCreated={(o) => router.push(`/crm/opportunities/${o.id}`)}
+          onCreated={(o) => router.push(`/crm/projects/${o.id}`)}
         />
       )}
       {modal?.kind === "account" && (

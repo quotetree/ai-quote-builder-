@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Project } from "@/types/database";
 import type { ProjectClientDetails, ProjectDetailKey } from "@/lib/proposal/standardFields";
-import { saveClientDetails } from "@/lib/clients/savedClients";
+import { syncProjectToCrm } from "@/lib/crm/projectSync";
 
 type FetchProjectsOptions = {
   silent?: boolean;
@@ -95,14 +95,17 @@ export function useProjects() {
       if (error) throw error;
       if (data) {
         setProjects((prev) => [data, ...prev]);
-        // Auto-save the client company / contact so they show up as suggestions next time.
-        // Fire-and-forget: saveClientDetails never throws and must not delay project creation.
-        if (detailColumns.client_company || detailColumns.client_name) {
-          void saveClientDetails(supabase, membership.organization_id, {
-            company: detailColumns.client_company,
-            name: detailColumns.client_name,
-          });
-        }
+        // Auto-save the client company / contact (for suggestions next time) and add the
+        // project to the CRM, linked to that account / contact when they were entered.
+        // Fire-and-forget: syncProjectToCrm never throws and must not delay project creation.
+        void syncProjectToCrm(supabase, {
+          organizationId: membership.organization_id,
+          userId: user.id,
+          projectId: data.id,
+          projectName: data.project_name ?? name,
+          clientCompany: detailColumns.client_company,
+          clientName: detailColumns.client_name,
+        });
       }
       return data;
     } catch (err: any) {

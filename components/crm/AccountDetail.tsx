@@ -49,7 +49,7 @@ export default function AccountDetail() {
   const remove = async () => {
     if (
       !window.confirm(
-        `Delete "${account.name}"? Its contacts and opportunities are kept but will no longer be linked to an account.`
+        `Delete "${account.name}"? Its contacts and projects are kept but will no longer be linked to an account.`
       )
     )
       return;
@@ -79,7 +79,7 @@ export default function AccountDetail() {
               <Plus size={14} /> Contact
             </button>
             <button type="button" onClick={() => setModal("opportunity")} className={btnPrimary}>
-              <Plus size={14} /> Opportunity
+              <Plus size={14} /> Project
             </button>
             <OverflowMenu items={[{ label: "Delete account", icon: Trash2, danger: true, onClick: () => void remove() }]} />
           </>
@@ -90,7 +90,7 @@ export default function AccountDetail() {
         items={[
           { label: "Open pipeline", value: formatMoney(openValue) },
           { label: "Won", value: formatMoney(wonValue) },
-          { label: "Opportunities", value: accountOpps.length },
+          { label: "Projects", value: accountOpps.length },
           { label: "Contacts", value: accountContacts.length },
         ]}
       />
@@ -161,18 +161,18 @@ export default function AccountDetail() {
           </RelatedCard>
 
           <RelatedCard
-            title="Opportunities"
+            title="Projects"
             count={accountOpps.length}
-            addLabel="Opportunity"
+            addLabel="Project"
             onAdd={() => setModal("opportunity")}
-            empty={{ title: "No opportunities yet", description: "Create one to start tracking a deal for this account." }}
+            empty={{ title: "No projects yet", description: "Create one to start tracking work for this account." }}
           >
             {accountOpps.map((o) => {
               const stage = stageById(o.stage_id);
               return (
                 <RelatedRow
                   key={o.id}
-                  href={`/crm/opportunities/${o.id}`}
+                  href={`/crm/projects/${o.id}`}
                   title={o.name}
                   subtitle={ownerName(o.owner_id)}
                   trailing={
@@ -199,7 +199,7 @@ export default function AccountDetail() {
         <NewOpportunityModal
           defaultAccountId={account.id}
           onClose={() => setModal(null)}
-          onCreated={(o) => router.push(`/crm/opportunities/${o.id}`)}
+          onCreated={(o) => router.push(`/crm/projects/${o.id}`)}
         />
       )}
     </>

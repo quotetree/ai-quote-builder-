@@ -76,7 +76,7 @@ export default function NewOpportunityModal({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error("Opportunity name is required");
+      toast.error("Project name is required");
       return;
     }
     const parsedAmount = amount.trim() === "" ? 0 : Number(amount.replace(/[$,\s]/g, ""));
@@ -102,11 +102,11 @@ export default function NewOpportunityModal({
       );
       toast.success(
         createProject && opportunity.project_id
-          ? `Created "${opportunity.name}" and its project folder`
+          ? `Created "${opportunity.name}" and its quote folder`
           : `Created "${opportunity.name}"`
       );
       if (createProject && !opportunity.project_id) {
-        toast.error("The project folder couldn't be created yet — you can create it from the opportunity page.");
+        toast.error("The quote folder couldn't be created yet — you can create it from the project page.");
       }
       onCreated?.(opportunity);
       onClose();
@@ -119,7 +119,7 @@ export default function NewOpportunityModal({
 
   return (
     <CrmModal
-      title="New Opportunity"
+      title="New Project"
       onClose={onClose}
       footer={
         <>
@@ -127,13 +127,13 @@ export default function NewOpportunityModal({
             Cancel
           </button>
           <button type="submit" form="new-opportunity-form" disabled={saving} className={btnPrimary}>
-            {saving ? "Creating…" : "Create Opportunity"}
+            {saving ? "Creating…" : "Create Project"}
           </button>
         </>
       }
     >
       <form id="new-opportunity-form" onSubmit={submit} className="space-y-3">
-        <Field label="Opportunity name" required>
+        <Field label="Project name" required>
           <input
             autoFocus
             value={name}
@@ -147,7 +147,7 @@ export default function NewOpportunityModal({
             value={accountId}
             options={accountOptions}
             onChange={handleAccountChange}
-            emptyLabel="No account yet"
+            emptyLabel="NA"
             placeholder="Search accounts…"
           />
         </Field>
@@ -156,7 +156,7 @@ export default function NewOpportunityModal({
             value={contactId}
             options={contactOptions}
             onChange={handleContactChange}
-            emptyLabel="No contact yet"
+            emptyLabel="NA"
             placeholder="Search contacts…"
           />
         </Field>
@@ -202,7 +202,7 @@ export default function NewOpportunityModal({
             className="mt-0.5 accent-green-700"
           />
           <span>
-            <span className="block text-[13px] font-medium text-gray-900">Create a project folder</span>
+            <span className="block text-[13px] font-medium text-gray-900">Create a quote folder</span>
             <span className="block text-xs text-gray-500 mt-0.5">
               Adds a project for quotes and the proposal, with client details already filled in.
             </span>

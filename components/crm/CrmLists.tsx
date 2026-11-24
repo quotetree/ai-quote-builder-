@@ -115,6 +115,7 @@ const rowClass = "h-10 hover:bg-gray-50 cursor-pointer transition-colors";
 const cell = "px-3 first:pl-4 last:pr-4 text-gray-600 whitespace-nowrap max-w-[220px] truncate";
 const nameCell = `${cell} text-gray-900 font-medium`;
 const muted = <span className="text-gray-300">—</span>;
+const na = <span className="text-gray-400">NA</span>;
 
 function OwnerCell({ id }: { id: string | null }) {
   const { ownerName } = useCrm();
@@ -136,7 +137,7 @@ export function OpportunityTable({ rows }: { rows: CrmOpportunity[] }) {
   return (
     <TableShell
       columns={[
-        { label: "Opportunity" },
+        { label: "Project" },
         { label: "Account" },
         { label: "Contact" },
         { label: "Stage" },
@@ -145,21 +146,21 @@ export function OpportunityTable({ rows }: { rows: CrmOpportunity[] }) {
         { label: "Owner" },
       ]}
       isEmpty={rows.length === 0}
-      empty={{ icon: Target, title: "No opportunities found", description: "Adjust your filters or create a new opportunity." }}
+      empty={{ icon: Target, title: "No projects found", description: "Adjust your filters or create a new project." }}
       pager={<Pager page={page} pageCount={pageCount} total={total} onPage={setPage} />}
     >
       {visible.map((o) => {
         const stage = stageById(o.stage_id);
         const contact = contactById(o.contact_id);
         return (
-          <tr key={o.id} className={rowClass} onClick={() => router.push(`/crm/opportunities/${o.id}`)}>
+          <tr key={o.id} className={rowClass} onClick={() => router.push(`/crm/projects/${o.id}`)}>
             <td className={nameCell}>
-              <Link href={`/crm/opportunities/${o.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+              <Link href={`/crm/projects/${o.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
                 {o.name}
               </Link>
             </td>
-            <td className={cell}>{accountById(o.account_id)?.name ?? muted}</td>
-            <td className={cell}>{contact ? contactDisplayName(contact) : muted}</td>
+            <td className={cell}>{accountById(o.account_id)?.name ?? na}</td>
+            <td className={cell}>{contact ? contactDisplayName(contact) : na}</td>
             <td className={cell}>
               {stage ? (
                 <Pill tone={stage.kind === "won" ? "green" : stage.kind === "lost" ? "red" : "gray"}>{stage.name}</Pill>
@@ -200,7 +201,7 @@ export function AccountTable({ rows }: { rows: CrmAccount[] }) {
         { label: "Industry" },
         { label: "Phone" },
         { label: "Contacts", align: "right" },
-        { label: "Opportunities", align: "right" },
+        { label: "Projects", align: "right" },
         { label: "Owner" },
       ]}
       isEmpty={rows.length === 0}
@@ -255,7 +256,7 @@ export function ContactTable({ rows }: { rows: CrmContact[] }) {
             </Link>
           </td>
           <td className={cell}>{c.title || muted}</td>
-          <td className={cell}>{accountById(c.account_id)?.name ?? muted}</td>
+          <td className={cell}>{accountById(c.account_id)?.name ?? na}</td>
           <td className={cell}>{c.email || muted}</td>
           <td className={cell}>{c.phone || c.mobile || muted}</td>
           <td className={cell}>

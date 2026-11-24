@@ -56,7 +56,7 @@ export default function ContactDetail() {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${displayName}"? Opportunities that list them are kept.`)) return;
+    if (!window.confirm(`Delete "${displayName}"? Projects that list them are kept.`)) return;
     try {
       await deleteContact(contact.id);
       toast.success("Contact deleted");
@@ -107,7 +107,7 @@ export default function ContactDetail() {
         actions={
           <>
             <button type="button" onClick={() => setModal(true)} className={btnPrimary}>
-              <Plus size={14} /> Opportunity
+              <Plus size={14} /> Project
             </button>
             <OverflowMenu items={[{ label: "Delete contact", icon: Trash2, danger: true, onClick: () => void remove() }]} />
           </>
@@ -157,18 +157,18 @@ export default function ContactDetail() {
 
         <div className="space-y-4 min-w-0">
           <RelatedCard
-            title="Opportunities"
+            title="Projects"
             count={contactOpps.length}
-            addLabel="Opportunity"
+            addLabel="Project"
             onAdd={() => setModal(true)}
-            empty={{ title: "No opportunities yet", description: "Deals that list this person as the primary contact appear here." }}
+            empty={{ title: "No projects yet", description: "Projects that list this person as the primary contact appear here." }}
           >
             {contactOpps.map((o) => {
               const stage = stageById(o.stage_id);
               return (
                 <RelatedRow
                   key={o.id}
-                  href={`/crm/opportunities/${o.id}`}
+                  href={`/crm/projects/${o.id}`}
                   title={o.name}
                   subtitle={ownerName(o.owner_id)}
                   trailing={
@@ -195,7 +195,7 @@ export default function ContactDetail() {
           defaultAccountId={contact.account_id}
           defaultContactId={contact.id}
           onClose={() => setModal(false)}
-          onCreated={(o) => router.push(`/crm/opportunities/${o.id}`)}
+          onCreated={(o) => router.push(`/crm/projects/${o.id}`)}
         />
       )}
     </>
