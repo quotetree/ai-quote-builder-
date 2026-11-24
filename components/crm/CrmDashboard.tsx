@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BarChart3, CheckSquare, ChevronDown, Kanban, List, Plus, Search, Settings2, Upload, X } from "lucide-react";
+import { ChevronDown, Kanban, List, Plus, Search, Settings2, Upload, X } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { AccountTable, ContactTable, OpportunityTable } from "@/components/crm/CrmLists";
 import ForecastView, { type ForecastDrill } from "@/components/crm/ForecastView";
-import TasksView, { useOverdueTaskCount } from "@/components/crm/tasks";
 import OpportunityKanban from "@/components/crm/OpportunityKanban";
 import NewAccountModal from "@/components/crm/NewAccountModal";
 import NewContactModal from "@/components/crm/NewContactModal";
@@ -39,7 +38,6 @@ const VIEW_LABELS: Record<CrmView, string> = {
   accounts: "Accounts",
   contacts: "Contacts",
   forecast: "Forecast",
-  tasks: "Tasks",
 };
 
 const NEW_LABELS: Record<CrmView, string> = {
@@ -47,7 +45,6 @@ const NEW_LABELS: Record<CrmView, string> = {
   accounts: "Account",
   contacts: "Contact",
   forecast: "Project",
-  tasks: "Task",
 };
 
 const SORTS: Record<CrmView, { value: string; label: string }[]> = {
@@ -58,7 +55,6 @@ const SORTS: Record<CrmView, { value: string; label: string }[]> = {
     { value: "name", label: "Name (A–Z)" },
   ],
   forecast: [{ value: "newest", label: "Newest first" }],
-  tasks: [{ value: "newest", label: "Newest first" }],
   accounts: [
     { value: "name", label: "Name (A–Z)" },
     { value: "newest", label: "Newest first" },
@@ -92,7 +88,6 @@ export default function CrmDashboard() {
   const [dateRange, setDateRange] = useState<DateRange | null>(null);
   const [attention, setAttention] = useState<"past_due" | "undated" | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const overdueTasks = useOverdueTaskCount();
   const [modal, setModal] = useState<ModalState>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -262,11 +257,6 @@ export default function CrmDashboard() {
                     }`}
                   >
                     {VIEW_LABELS[v]}
-                    {v === "tasks" && overdueTasks > 0 && (
-                      <span className="ml-1.5 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-medium">
-                        {overdueTasks}
-                      </span>
-                    )}
                   </button>
                 ))}
               </div>
@@ -286,35 +276,9 @@ export default function CrmDashboard() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Always-visible shortcuts: the forecast and the task bar */}
-          <button
-            type="button"
-            onClick={() => changeView("forecast")}
-            aria-pressed={view === "forecast"}
-            className={`${btnSecondary} ${view === "forecast" ? "!bg-gray-100 !border-gray-400" : ""}`}
-          >
-            <BarChart3 size={14} /> Forecast
-          </button>
-          <button
-            type="button"
-            onClick={() => changeView("tasks")}
-            aria-pressed={view === "tasks"}
-            className={`${btnSecondary} ${view === "tasks" ? "!bg-gray-100 !border-gray-400" : ""}`}
-          >
-            <CheckSquare size={14} /> Tasks
-            {overdueTasks > 0 && (
-              <span
-                title={`${overdueTasks} overdue`}
-                className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-medium"
-              >
-                {overdueTasks}
-              </span>
-            )}
-          </button>
+        <div className="flex items-center gap-2">
           {isListView && (
             <>
-              <span className="w-px h-5 bg-gray-200 mx-1" aria-hidden />
               <button type="button" onClick={() => setModal({ kind: "import" })} className={btnSecondary}>
                 <Upload size={14} /> Import
               </button>
@@ -323,11 +287,9 @@ export default function CrmDashboard() {
               </button>
             </>
           )}
-          {view !== "tasks" && (
-            <button type="button" onClick={openNew} className={btnPrimary}>
-              <Plus size={14} /> New {NEW_LABELS[view].toLowerCase()}
-            </button>
-          )}
+          <button type="button" onClick={openNew} className={btnPrimary}>
+            <Plus size={14} /> New {NEW_LABELS[view].toLowerCase()}
+          </button>
         </div>
       </div>
 
@@ -433,7 +395,6 @@ export default function CrmDashboard() {
 
       {/* Body */}
       {view === "forecast" && <ForecastView onDrill={drillIntoProjects} />}
-      {view === "tasks" && <TasksView />}
       {view === "opportunities" && layout === "kanban" && (
         <OpportunityKanban
           opportunities={filteredOpportunities}

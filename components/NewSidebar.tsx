@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Lock,
   Users,
+  CheckSquare,
   type LucideIcon
 } from "lucide-react";
 import { useProjects } from "@/hooks/useProjects";
@@ -48,6 +49,7 @@ function NavItem({
   expanded,
   isMobile,
   active = false,
+  indent = false,
   onClick,
 }: {
   icon: LucideIcon;
@@ -55,6 +57,8 @@ function NavItem({
   expanded: boolean;
   isMobile: boolean;
   active?: boolean;
+  /** Nested under the item above it (only when the sidebar is expanded). */
+  indent?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -65,7 +69,7 @@ function NavItem({
       aria-label={label}
       aria-current={active ? "page" : undefined}
       className={`group relative flex items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 ${
-        expanded ? "w-full gap-2.5 px-2.5" : "w-8 justify-center"
+        expanded ? `w-full gap-2.5 pr-2.5 ${indent ? "pl-7" : "pl-2.5"}` : "w-8 justify-center"
       } ${isMobile ? "min-h-11" : "h-9"} ${
         active
           ? "bg-gray-200/80 text-gray-900 font-medium"
@@ -359,8 +363,17 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
               label="CRM"
               expanded={showExpanded}
               isMobile={isMobile}
-              active={!!pathname?.startsWith("/crm")}
+              active={!!pathname?.startsWith("/crm") && !pathname.startsWith("/crm/tasks")}
               onClick={() => navigateAndClose("/crm")}
+            />
+            <NavItem
+              icon={CheckSquare}
+              label="Tasks"
+              expanded={showExpanded}
+              isMobile={isMobile}
+              indent
+              active={!!pathname?.startsWith("/crm/tasks")}
+              onClick={() => navigateAndClose("/crm/tasks")}
             />
             <NavItem
               icon={FolderPlus}

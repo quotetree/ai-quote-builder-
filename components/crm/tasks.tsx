@@ -509,13 +509,3 @@ export default function TasksView() {
     </section>
   );
 }
-
-/** Count of my open tasks that are past due; powers the badge on the CRM header. */
-export function useOverdueTaskCount(): number {
-  const { tasks, userId } = useCrm();
-  const today = todayISO();
-  return useMemo(
-    () => tasks.filter((t) => t.assigned_to === userId && taskBucket(t, today) === "overdue").length,
-    [tasks, userId, today]
-  );
-}

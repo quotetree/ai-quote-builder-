@@ -132,5 +132,5 @@ export interface CrmMember {
   email: string | null;
 }
 
-export type CrmView = "opportunities" | "accounts" | "contacts" | "forecast" | "tasks";
+export type CrmView = "opportunities" | "accounts" | "contacts" | "forecast";
 export type CrmLayout = "list" | "kanban";
