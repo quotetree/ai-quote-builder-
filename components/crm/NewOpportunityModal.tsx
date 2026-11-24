@@ -13,6 +13,7 @@ import {
   inputClass,
 } from "@/components/crm/ui";
 import { blankToNull, contactDisplayName } from "@/lib/crm/constants";
+import { todayISO } from "@/lib/crm/forecast";
 import type { CrmOpportunity } from "@/types/crm";
 
 export default function NewOpportunityModal({
@@ -86,6 +87,10 @@ export default function NewOpportunityModal({
     }
     setSaving(true);
     try {
+      // An open project expected to close this month starts as Forecasted; everything else as Non-forecasted
+      // (or Won / Stale when created straight into a closed stage).
+      const stageKind = stages.find((s) => s.id === stageId)?.kind ?? "open";
+      const closesThisMonth = !!closeDate && closeDate.slice(0, 7) === todayISO().slice(0, 7);
       const opportunity = await createOpportunity(
         {
           name,
@@ -94,6 +99,7 @@ export default function NewOpportunityModal({
           stage_id: stageId || null,
           amount: parsedAmount,
           close_date: closeDate || null,
+          ...(stageKind === "open" && closesThisMonth ? { forecast_category: "forecasted" as const } : {}),
           owner_id: ownerId,
           source: blankToNull(source),
           notes: blankToNull(notes),
@@ -181,7 +187,7 @@ export default function NewOpportunityModal({
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Expected close date">
+          <Field label="Expected close date" hint="This month → Forecasted. Otherwise Non-forecasted.">
             <input type="date" value={closeDate} onChange={(e) => setCloseDate(e.target.value)} className={inputClass} />
           </Field>
           <Field label="Owner">

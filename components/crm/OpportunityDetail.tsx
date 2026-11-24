@@ -29,7 +29,9 @@ import {
   surface,
   text,
 } from "@/components/crm/ui";
+import { ForecastPill, ForecastSection } from "@/components/crm/ForecastBits";
 import { contactDisplayName, formatDate, formatDateTime, formatMoney } from "@/lib/crm/constants";
+import { FORECAST_META } from "@/lib/crm/forecast";
 
 export default function OpportunityDetail() {
   const { id } = useParams<{ id: string }>();
@@ -117,7 +119,12 @@ export default function OpportunityDetail() {
       <PageHeader
         breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Projects", href: "/crm" }, { label: opp.name }]}
         title={opp.name}
-        badges={<Pill tone={statusTone}>{opp.status === "open" ? "Open" : opp.status === "won" ? "Won" : "Lost"}</Pill>}
+        badges={
+          <>
+            <Pill tone={statusTone}>{opp.status === "open" ? "Open" : opp.status === "won" ? "Won" : "Lost"}</Pill>
+            <ForecastPill category={opp.forecast_category} />
+          </>
+        }
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2">
             {account ? (
@@ -132,7 +139,9 @@ export default function OpportunityDetail() {
             {opp.close_date && (
               <>
                 {sep}
-                <span>Closes {formatDate(opp.close_date)}</span>
+                <span>
+                  {FORECAST_META[opp.forecast_category].dateLabel} {formatDate(opp.close_date)}
+                </span>
               </>
             )}
             {sep}
@@ -200,6 +209,7 @@ export default function OpportunityDetail() {
         {/* Left column */}
         <div className="space-y-4 min-w-0">
           <DetailCard title="Project details">
+            <ForecastSection opp={opp} />
             <DetailSection title="Deal">
               <EditableField
                 label="Name"
@@ -217,13 +227,6 @@ export default function OpportunityDetail() {
                   if (Number.isNaN(n) || n < 0) throw new Error("Enter a valid amount");
                   await updateOpportunity(opp.id, { amount: n });
                 }}
-              />
-              <EditableField
-                label="Close date"
-                type="date"
-                value={opp.close_date}
-                display={opp.close_date ? formatDate(opp.close_date) : undefined}
-                onSave={(v) => updateOpportunity(opp.id, { close_date: v })}
               />
               <EditableField
                 label="Win probability"

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
-  CheckSquare,
   FileText,
   Mail,
   Phone,
@@ -14,6 +13,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm, type ActivityFilter } from "@/components/crm/CrmProvider";
+import { TaskPanel } from "@/components/crm/tasks";
 import {
   Avatar,
   EmptyState,
@@ -379,7 +379,7 @@ export function ActivityPanel({
                   </button>
                 );
               })}
-              <span className={`ml-auto ${text.meta}`}>Tasks &amp; events coming soon</span>
+              <span className={`ml-auto ${text.meta}`}>Events coming soon</span>
             </div>
             <input
               value={subject}
@@ -450,9 +450,7 @@ export function ActivityPanel({
         </div>
       )}
 
-      {tab === "tasks" && (
-        <EmptyState icon={CheckSquare} title="Tasks and assignments" description="Coming in the next phase of the CRM." />
-      )}
+      {tab === "tasks" && <TaskPanel filter={filter} />}
       {tab === "events" && (
         <EmptyState icon={CalendarDays} title="Events and meetings" description="Coming in the next phase of the CRM." />
       )}

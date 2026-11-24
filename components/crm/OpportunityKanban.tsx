@@ -6,7 +6,9 @@ import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { Avatar, btnIcon } from "@/components/crm/ui";
+import { ForecastPill } from "@/components/crm/ForecastBits";
 import { formatDate, formatMoneyCompact } from "@/lib/crm/constants";
+import { isPastDue } from "@/lib/crm/forecast";
 import type { CrmOpportunity, StageKind } from "@/types/crm";
 
 const DOT: Record<StageKind, string> = {
@@ -134,10 +136,17 @@ export default function OpportunityKanban({
                       {o.name}
                     </Link>
                     <p className="text-xs text-gray-500 mt-0.5 truncate">{accountById(o.account_id)?.name ?? "NA"}</p>
+                    <div className="mt-1.5">
+                      <ForecastPill category={o.forecast_category} />
+                    </div>
                     <div className="flex items-center justify-between mt-2">
                       <span className="text-[13px] font-medium text-gray-900 tabular-nums">{formatMoneyCompact(o.amount)}</span>
                       <span className="flex items-center gap-2 text-[11px] text-gray-400">
-                        {o.close_date && <span>{formatDate(o.close_date)}</span>}
+                        {o.close_date && (
+                          <span className={isPastDue(o) ? "text-red-600 font-medium" : undefined} title={isPastDue(o) ? "Past the forecast date" : undefined}>
+                            {formatDate(o.close_date)}
+                          </span>
+                        )}
                         <Avatar name={owner} size={18} />
                       </span>
                     </div>

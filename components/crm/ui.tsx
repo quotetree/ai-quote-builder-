@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, MoreHorizontal, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Database, MoreHorizontal, X, type LucideIcon } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmProvider";
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -555,6 +555,25 @@ export function EmptyState({
       <p className="text-[13px] font-medium text-gray-700">{title}</p>
       {description && <p className={`${text.label} mt-0.5 max-w-xs`}>{description}</p>}
       {action && <div className="mt-3">{action}</div>}
+    </div>
+  );
+}
+
+export const FORECAST_MIGRATION = "supabase/migrations/20261125000000_crm_forecast_and_tasks.sql";
+
+/** Shown wherever a feature needs the forecast / tasks migration that hasn't been applied yet. */
+export function MigrationNotice({ what }: { what: string }) {
+  return (
+    <div className="flex items-start gap-2.5 px-3 py-2.5 mb-4 rounded-md border border-amber-200 bg-amber-50">
+      <Database size={15} className="text-amber-600 mt-0.5 flex-shrink-0" />
+      <div className="text-[13px] leading-5 text-amber-900">
+        <p className="font-medium">One-time setup needed for {what}</p>
+        <p className="text-amber-800">
+          Run <code className="px-1 bg-amber-100 rounded text-xs">{FORECAST_MIGRATION}</code> in the Supabase SQL editor,
+          then refresh. Until then, forecast categories are estimated from each project&apos;s stage and can&apos;t be
+          edited, and tasks are unavailable.
+        </p>
+      </div>
     </div>
   );
 }
