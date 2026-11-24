@@ -147,3 +147,35 @@ export async function syncProjectToCrm(
     console.warn("[syncProjectToCrm] could not create the CRM project:", err);
   }
 }
+
+/**
+ * Keeps the CRM project's name in step when its quote-folder project is renamed.
+ * Never throws; a CRM problem must not block renaming a project.
+ */
+export async function renameCrmProject(
+  supabase: SupabaseBrowserClient,
+  projectId: string,
+  projectName: string
+): Promise<void> {
+  try {
+    const name = projectName.trim();
+    if (!name) return;
+    const { error } = await supabase.from("crm_opportunities").update({ name }).eq("project_id", projectId);
+    if (error) throw error;
+  } catch (err) {
+    console.warn("[renameCrmProject] could not rename the CRM project:", err);
+  }
+}
+
+/**
+ * Removes the CRM project (and, via cascade, its activity) when its quote-folder project is deleted.
+ * Never throws; a CRM problem must not block deleting a project.
+ */
+export async function deleteCrmProject(supabase: SupabaseBrowserClient, projectId: string): Promise<void> {
+  try {
+    const { error } = await supabase.from("crm_opportunities").delete().eq("project_id", projectId);
+    if (error) throw error;
+  } catch (err) {
+    console.warn("[deleteCrmProject] could not delete the CRM project:", err);
+  }
+}

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Project } from "@/types/database";
 import type { ProjectClientDetails, ProjectDetailKey } from "@/lib/proposal/standardFields";
-import { syncProjectToCrm } from "@/lib/crm/projectSync";
+import { syncProjectToCrm, renameCrmProject, deleteCrmProject } from "@/lib/crm/projectSync";
 
 type FetchProjectsOptions = {
   silent?: boolean;
@@ -126,6 +126,8 @@ export function useProjects() {
       if (error) throw error;
       if (data) {
         setProjects((prev) => prev.map((p) => (p.id === id ? data : p)));
+        // Carry the rename over to the linked CRM project (fire-and-forget, never throws).
+        void renameCrmProject(supabase, id, data.project_name ?? name);
       }
       return data;
     } catch (err: any) {
@@ -143,6 +145,8 @@ export function useProjects() {
 
       if (error) throw error;
       setProjects((prev) => prev.filter((p) => p.id !== id));
+      // Remove the linked CRM project too (fire-and-forget, never throws).
+      void deleteCrmProject(supabase, id);
     } catch (err: any) {
       setError(err.message);
       throw err;
