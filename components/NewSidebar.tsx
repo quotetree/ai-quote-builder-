@@ -9,7 +9,8 @@ import {
   FolderPlus,
   LogOut,
   ChevronRight,
-  Lock
+  Lock,
+  Users
 } from "lucide-react";
 import { useProjects } from "@/hooks/useProjects";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
@@ -312,6 +313,17 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
             >
               <BookOpen size={18} />
               {showExpanded && <span>Price Book</span>}
+            </button>
+
+            <button
+              onClick={() => navigateAndClose("/crm")}
+              className={`flex items-center gap-3 rounded-lg transition-colors text-sm min-h-11 ${
+                showExpanded ? "w-full px-3 py-2" : "p-2"
+              } ${pathname?.startsWith("/crm") ? "bg-gray-200" : "hover:bg-gray-200"}`}
+              title="CRM"
+            >
+              <Users size={18} />
+              {showExpanded && <span>CRM</span>}
             </button>
 
             <button
