@@ -3,27 +3,38 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Mail, Phone, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
 import {
   ActivityPanel,
-  BackLink,
   DetailCard,
   DetailRow,
+  DetailSection,
   EditableField,
   NotFound,
+  RelatedCard,
+  RelatedRow,
+  StaticValue,
 } from "@/components/crm/detail";
 import NewOpportunityModal from "@/components/crm/NewOpportunityModal";
-import { OwnerSelect, Pill, SearchSelect, btnDanger, btnSecondary } from "@/components/crm/ui";
+import {
+  OverflowMenu,
+  OwnerSelect,
+  PageHeader,
+  Pill,
+  SearchSelect,
+  btnPrimary,
+  inlineSelectClass,
+} from "@/components/crm/ui";
 import { CONTACT_ROLES, contactDisplayName, formatDateTime, formatMoney, labelFor } from "@/lib/crm/constants";
 
 export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { contacts, accounts, opportunities, accountById, stageById, updateContact, deleteContact } = useCrm();
+  const { contacts, accounts, opportunities, accountById, stageById, ownerName, updateContact, deleteContact } =
+    useCrm();
   const [modal, setModal] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const contact = contacts.find((c) => c.id === id);
   const accountOptions = useMemo(() => accounts.map((a) => ({ value: a.id, label: a.name })), [accounts]);
@@ -46,129 +57,136 @@ export default function ContactDetail() {
 
   const remove = async () => {
     if (!window.confirm(`Delete "${displayName}"? Opportunities that list them are kept.`)) return;
-    setBusy(true);
     try {
       await deleteContact(contact.id);
       toast.success("Contact deleted");
       router.push("/crm");
     } catch (err) {
       toast.error((err as Error).message);
-      setBusy(false);
     }
   };
 
+  const link = "text-green-700 hover:underline";
+  const subtitle = (
+    <span className="flex flex-wrap items-center gap-x-2">
+      {contact.title && <span>{contact.title}</span>}
+      {account && (
+        <>
+          {contact.title && <span className="text-gray-300">·</span>}
+          <Link href={`/crm/accounts/${account.id}`} className={link}>
+            {account.name}
+          </Link>
+        </>
+      )}
+      {contact.email && (
+        <>
+          <span className="text-gray-300">·</span>
+          <a href={`mailto:${contact.email}`} className={link}>
+            {contact.email}
+          </a>
+        </>
+      )}
+      {(contact.phone || contact.mobile) && (
+        <>
+          <span className="text-gray-300">·</span>
+          <a href={`tel:${contact.phone || contact.mobile}`} className={link}>
+            {contact.phone || contact.mobile}
+          </a>
+        </>
+      )}
+    </span>
+  );
+
   return (
-    <div className="max-w-[1300px] mx-auto">
-      <BackLink href="/crm" label="Contacts" />
+    <>
+      <PageHeader
+        breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Contacts", href: "/crm" }, { label: displayName }]}
+        title={displayName}
+        badges={contact.role ? <Pill tone="blue">{labelFor(CONTACT_ROLES, contact.role)}</Pill> : undefined}
+        subtitle={subtitle}
+        actions={
+          <>
+            <button type="button" onClick={() => setModal(true)} className={btnPrimary}>
+              <Plus size={14} /> Opportunity
+            </button>
+            <OverflowMenu items={[{ label: "Delete contact", icon: Trash2, danger: true, onClick: () => void remove() }]} />
+          </>
+        }
+      />
 
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl font-bold text-gray-900 break-words">{displayName}</h1>
-            {contact.role && <Pill tone="blue">{labelFor(CONTACT_ROLES, contact.role)}</Pill>}
-          </div>
-          <p className="text-sm text-gray-500 mt-1">
-            {[contact.title, account?.name].filter(Boolean).join(" · ") || "No title or account"}
-          </p>
-          <div className="flex flex-wrap gap-4 mt-2 text-sm">
-            {contact.email && (
-              <a href={`mailto:${contact.email}`} className="flex items-center gap-1.5 text-green-700 hover:underline">
-                <Mail size={14} /> {contact.email}
-              </a>
-            )}
-            {(contact.phone || contact.mobile) && (
-              <a href={`tel:${contact.phone || contact.mobile}`} className="flex items-center gap-1.5 text-green-700 hover:underline">
-                <Phone size={14} /> {contact.phone || contact.mobile}
-              </a>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setModal(true)} className={btnSecondary}>
-            <Plus size={15} /> New Opportunity
-          </button>
-          <button type="button" onClick={() => void remove()} disabled={busy} className={btnDanger}>
-            <Trash2 size={15} /> Delete
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-[400px_1fr] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
         <DetailCard title="Contact details">
-          <EditableField
-            label="First name"
-            value={contact.first_name}
-            onSave={(v) => saveNamePart("first_name", v)}
-          />
-          <EditableField label="Last name" value={contact.last_name} onSave={(v) => saveNamePart("last_name", v)} />
-          <EditableField label="Title" value={contact.title} onSave={(v) => save({ title: v })} />
-          <DetailRow label="Account">
-            <SearchSelect
-              value={contact.account_id}
-              options={accountOptions}
-              emptyLabel="No account"
-              onChange={(v) => void save({ account_id: v }).catch((e: Error) => toast.error(e.message))}
-            />
-          </DetailRow>
-          <EditableField label="Email" type="email" value={contact.email} onSave={(v) => save({ email: v })} />
-          <EditableField label="Phone" type="tel" value={contact.phone} onSave={(v) => save({ phone: v })} />
-          <EditableField label="Mobile" type="tel" value={contact.mobile} onSave={(v) => save({ mobile: v })} />
-          <EditableField
-            label="Role"
-            value={contact.role}
-            options={CONTACT_ROLES}
-            onSave={(v) => save({ role: v })}
-          />
-          <EditableField label="Department" value={contact.department} onSave={(v) => save({ department: v })} />
-          <DetailRow label="Owner">
-            <OwnerSelect
-              value={contact.owner_id}
-              onChange={(v) => void save({ owner_id: v }).catch((e: Error) => toast.error(e.message))}
-              className="w-full px-2 py-1.5 -ml-2 text-sm text-gray-900 bg-transparent rounded-md border border-transparent hover:border-gray-300 focus:border-green-600 focus:outline-none focus:bg-white"
-            />
-          </DetailRow>
-          <EditableField label="Source" value={contact.source} onSave={(v) => save({ source: v })} />
-          <EditableField label="Notes" type="textarea" value={contact.notes} onSave={(v) => save({ notes: v })} />
-          <DetailRow label="Created">
-            <p className="px-2 py-1.5 -ml-2 text-sm text-gray-500">{formatDateTime(contact.created_at)}</p>
-          </DetailRow>
+          <DetailSection title="Person">
+            <EditableField label="First name" value={contact.first_name} onSave={(v) => saveNamePart("first_name", v)} />
+            <EditableField label="Last name" value={contact.last_name} onSave={(v) => saveNamePart("last_name", v)} />
+            <EditableField label="Title" value={contact.title} onSave={(v) => save({ title: v })} />
+            <EditableField label="Role" value={contact.role} options={CONTACT_ROLES} onSave={(v) => save({ role: v })} />
+            <EditableField label="Department" value={contact.department} onSave={(v) => save({ department: v })} />
+          </DetailSection>
+          <DetailSection title="Contact info">
+            <EditableField label="Email" type="email" value={contact.email} onSave={(v) => save({ email: v })} />
+            <EditableField label="Phone" type="tel" value={contact.phone} onSave={(v) => save({ phone: v })} />
+            <EditableField label="Mobile" type="tel" value={contact.mobile} onSave={(v) => save({ mobile: v })} />
+          </DetailSection>
+          <DetailSection title="Account & ownership">
+            <DetailRow label="Account">
+              <SearchSelect
+                inline
+                value={contact.account_id}
+                options={accountOptions}
+                emptyLabel="No account"
+                onChange={(v) => void save({ account_id: v }).catch((e: Error) => toast.error(e.message))}
+              />
+            </DetailRow>
+            <DetailRow label="Owner">
+              <OwnerSelect
+                value={contact.owner_id}
+                onChange={(v) => void save({ owner_id: v }).catch((e: Error) => toast.error(e.message))}
+                className={inlineSelectClass}
+              />
+            </DetailRow>
+            <EditableField label="Source" value={contact.source} onSave={(v) => save({ source: v })} />
+            <DetailRow label="Created">
+              <StaticValue>{formatDateTime(contact.created_at)}</StaticValue>
+            </DetailRow>
+          </DetailSection>
+          <DetailSection title="Notes">
+            <EditableField label="Notes" type="textarea" value={contact.notes} onSave={(v) => save({ notes: v })} />
+          </DetailSection>
         </DetailCard>
 
-        <div className="space-y-5">
-          <DetailCard
-            title={`Opportunities (${contactOpps.length})`}
-            action={
-              <button type="button" onClick={() => setModal(true)} className="text-xs font-medium text-green-700 hover:underline">
-                + Add
-              </button>
-            }
+        <div className="space-y-4 min-w-0">
+          <RelatedCard
+            title="Opportunities"
+            count={contactOpps.length}
+            addLabel="Opportunity"
+            onAdd={() => setModal(true)}
+            empty={{ title: "No opportunities yet", description: "Deals that list this person as the primary contact appear here." }}
           >
-            {contactOpps.length === 0 ? (
-              <p className="text-sm text-gray-400 py-3">No opportunities with this contact yet.</p>
-            ) : (
-              <ul className="divide-y divide-gray-100">
-                {contactOpps.map((o) => {
-                  const stage = stageById(o.stage_id);
-                  return (
-                    <li key={o.id} className="py-2.5 flex items-center justify-between gap-3">
-                      <Link href={`/crm/opportunities/${o.id}`} className="text-sm font-medium text-gray-900 hover:underline">
-                        {o.name}
-                      </Link>
-                      <div className="flex items-center gap-3 flex-shrink-0">
-                        {stage && <Pill tone={stage.kind === "won" ? "green" : stage.kind === "lost" ? "red" : "gray"}>{stage.name}</Pill>}
-                        <span className="text-sm font-medium text-gray-900">{formatMoney(o.amount)}</span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </DetailCard>
+            {contactOpps.map((o) => {
+              const stage = stageById(o.stage_id);
+              return (
+                <RelatedRow
+                  key={o.id}
+                  href={`/crm/opportunities/${o.id}`}
+                  title={o.name}
+                  subtitle={ownerName(o.owner_id)}
+                  trailing={
+                    <>
+                      {stage && (
+                        <Pill tone={stage.kind === "won" ? "green" : stage.kind === "lost" ? "red" : "gray"}>
+                          {stage.name}
+                        </Pill>
+                      )}
+                      <span className="w-20 text-right font-medium text-gray-900 tabular-nums">{formatMoney(o.amount)}</span>
+                    </>
+                  }
+                />
+              );
+            })}
+          </RelatedCard>
 
-          <ActivityPanel
-            filter={{ contactId: contact.id }}
-            context={{ contactId: contact.id, accountId: contact.account_id }}
-          />
+          <ActivityPanel filter={{ contactId: contact.id }} context={{ contactId: contact.id, accountId: contact.account_id }} />
         </div>
       </div>
 
@@ -180,6 +198,6 @@ export default function ContactDetail() {
           onCreated={(o) => router.push(`/crm/opportunities/${o.id}`)}
         />
       )}
-    </div>
+    </>
   );
 }

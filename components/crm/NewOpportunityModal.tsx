@@ -132,7 +132,7 @@ export default function NewOpportunityModal({
         </>
       }
     >
-      <form id="new-opportunity-form" onSubmit={submit} className="space-y-4">
+      <form id="new-opportunity-form" onSubmit={submit} className="space-y-3">
         <Field label="Opportunity name" required>
           <input
             autoFocus
@@ -160,7 +160,7 @@ export default function NewOpportunityModal({
             placeholder="Search contacts…"
           />
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Stage">
             <select value={stageId} onChange={(e) => setStageId(e.target.value)} className={inputClass}>
               {stages.map((s) => (
@@ -180,7 +180,7 @@ export default function NewOpportunityModal({
             />
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Expected close date">
             <input type="date" value={closeDate} onChange={(e) => setCloseDate(e.target.value)} className={inputClass} />
           </Field>
@@ -192,9 +192,9 @@ export default function NewOpportunityModal({
           <input value={source} onChange={(e) => setSource(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Notes">
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={inputClass} />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputClass} />
         </Field>
-        <label className="flex items-start gap-2.5 p-3 bg-green-50 border border-green-200 rounded-lg cursor-pointer">
+        <label className="flex items-start gap-2.5 px-3 py-2.5 bg-gray-50 border border-gray-200 rounded-md cursor-pointer">
           <input
             type="checkbox"
             checked={createProject}
@@ -202,9 +202,9 @@ export default function NewOpportunityModal({
             className="mt-0.5 accent-green-700"
           />
           <span>
-            <span className="block text-sm font-medium text-gray-900">Create a project folder for this opportunity</span>
+            <span className="block text-[13px] font-medium text-gray-900">Create a project folder</span>
             <span className="block text-xs text-gray-500 mt-0.5">
-              Adds a project (where your quotes and proposal live) with the client details already filled in.
+              Adds a project for quotes and the proposal, with client details already filled in.
             </span>
           </span>
         </label>

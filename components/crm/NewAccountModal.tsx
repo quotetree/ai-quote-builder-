@@ -70,34 +70,33 @@ export default function NewAccountModal({
         </>
       }
     >
-      <form id="new-account-form" onSubmit={submit} className="space-y-4">
+      <form id="new-account-form" onSubmit={submit} className="space-y-3">
         <Field label="Account name" required>
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </Field>
-        <Field label="Website">
-          <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" className={inputClass} />
-        </Field>
-        <Field label="Industry">
-          <input value={industry} onChange={(e) => setIndustry(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Phone">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Website">
+            <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://" className={inputClass} />
+          </Field>
+          <Field label="Industry">
+            <input value={industry} onChange={(e) => setIndustry(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Phone">
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Owner">
+            <OwnerSelect value={ownerId} onChange={setOwnerId} />
+          </Field>
+        </div>
         <Field label="Address">
           <input value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Account owner">
-          <OwnerSelect value={ownerId} onChange={setOwnerId} />
         </Field>
         <Field label="Source">
           <input value={source} onChange={(e) => setSource(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Notes">
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={inputClass} />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputClass} />
         </Field>
-        <p className="text-xs text-gray-400">
-          Accounts are saved to your organization and can be picked when creating projects and proposals.
-        </p>
       </form>
     </CrmModal>
   );

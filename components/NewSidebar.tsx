@@ -10,7 +10,8 @@ import {
   LogOut,
   ChevronRight,
   Lock,
-  Users
+  Users,
+  type LucideIcon
 } from "lucide-react";
 import { useProjects } from "@/hooks/useProjects";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
@@ -34,6 +35,52 @@ function projectMatchesSearch(project: Project, query: string): boolean {
     if (f.toLowerCase().includes(q)) return true;
   }
   return false;
+}
+
+/**
+ * One primary navigation row. Active rows get a forest-green accent bar and icon;
+ * the collapsed rail shows icon-only buttons with a native tooltip.
+ * Rows stay 44px tall on mobile for touch and 36px on desktop.
+ */
+function NavItem({
+  icon: Icon,
+  label,
+  expanded,
+  isMobile,
+  active = false,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  expanded: boolean;
+  isMobile: boolean;
+  active?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={expanded ? undefined : label}
+      aria-label={label}
+      aria-current={active ? "page" : undefined}
+      className={`group relative flex items-center rounded-md text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 ${
+        expanded ? "w-full gap-2.5 px-2.5" : "w-8 justify-center"
+      } ${isMobile ? "min-h-11" : "h-9"} ${
+        active
+          ? "bg-gray-200/80 text-gray-900 font-medium"
+          : "text-gray-600 hover:bg-gray-200/60 hover:text-gray-900"
+      }`}
+    >
+      {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-brand-green" />}
+      <Icon
+        size={17}
+        strokeWidth={active ? 2 : 1.75}
+        className={`flex-shrink-0 ${active ? "text-brand-green" : "text-gray-500 group-hover:text-gray-700"}`}
+      />
+      {expanded && <span className="truncate">{label}</span>}
+    </button>
+  );
 }
 
 interface NewSidebarProps {
@@ -286,57 +333,44 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
           </div>
 
           {/* Navigation Items */}
-          <div className={`space-y-1 ${showExpanded ? "" : "flex flex-col items-center"}`}>
-            <button
+          <nav aria-label="Primary" className={`space-y-0.5 ${showExpanded ? "" : "flex flex-col items-center"}`}>
+            <NavItem
+              icon={Search}
+              label="Search Projects"
+              expanded={showExpanded}
+              isMobile={isMobile}
               onClick={() => {
                 setSearchOpen(true);
                 if (isMobile) closeSidebar();
               }}
-              className={`flex items-center gap-3 rounded-lg hover:bg-gray-200 transition-colors text-sm min-h-11 ${
-                showExpanded ? "w-full px-3 py-2" : "p-2"
-              }`}
-              title="Search Projects"
-            >
-              <Search size={18} />
-              {showExpanded && <span>Search Projects</span>}
-            </button>
-
-            <button
+            />
+            <NavItem
+              icon={BookOpen}
+              label="Price Book"
+              expanded={showExpanded}
+              isMobile={isMobile}
               onClick={() => {
                 setPriceBookOpen(true);
                 if (isMobile) closeSidebar();
               }}
-              className={`flex items-center gap-3 rounded-lg hover:bg-gray-200 transition-colors text-sm min-h-11 ${
-                showExpanded ? "w-full px-3 py-2" : "p-2"
-              }`}
-              title="Price Book"
-            >
-              <BookOpen size={18} />
-              {showExpanded && <span>Price Book</span>}
-            </button>
-
-            <button
+            />
+            <NavItem
+              icon={Users}
+              label="CRM"
+              expanded={showExpanded}
+              isMobile={isMobile}
+              active={!!pathname?.startsWith("/crm")}
               onClick={() => navigateAndClose("/crm")}
-              className={`flex items-center gap-3 rounded-lg transition-colors text-sm min-h-11 ${
-                showExpanded ? "w-full px-3 py-2" : "p-2"
-              } ${pathname?.startsWith("/crm") ? "bg-gray-200" : "hover:bg-gray-200"}`}
-              title="CRM"
-            >
-              <Users size={18} />
-              {showExpanded && <span>CRM</span>}
-            </button>
-
-            <button
+            />
+            <NavItem
+              icon={FolderPlus}
+              label="New Project"
+              expanded={showExpanded}
+              isMobile={isMobile}
+              active={isHomePage}
               onClick={() => navigateAndClose("/dashboard")}
-              className={`flex items-center gap-3 rounded-lg transition-colors text-sm min-h-11 ${
-                showExpanded ? "w-full px-3 py-2" : "p-2"
-              } ${isHomePage ? "bg-gray-200" : "hover:bg-gray-200"}`}
-              title="New Project"
-            >
-              <FolderPlus size={18} />
-              {showExpanded && <span>New Project</span>}
-            </button>
-          </div>
+            />
+          </nav>
         </div>
 
         {/* Projects List Section - Only show when open */}
@@ -410,8 +444,12 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
                   <button
                     key={project.id}
                     onClick={() => navigateAndClose(`/projects/${project.id}`)}
-                    className={`w-full text-left px-3 py-2.5 min-h-11 rounded-lg hover:bg-gray-200 transition-colors text-sm truncate ${
-                      pathname === `/projects/${project.id}` ? "bg-gray-200" : ""
+                    className={`w-full text-left px-2.5 rounded-md transition-colors text-[13px] truncate ${
+                      isMobile ? "min-h-11" : "h-8"
+                    } ${
+                      pathname === `/projects/${project.id}`
+                        ? "bg-gray-200/80 text-gray-900 font-medium"
+                        : "text-gray-600 hover:bg-gray-200/60 hover:text-gray-900"
                     }`}
                     title={project.project_name}
                   >

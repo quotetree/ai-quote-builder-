@@ -2,15 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ChevronDown,
-  Kanban,
-  List,
-  Plus,
-  Search,
-  Settings2,
-  Upload,
-} from "lucide-react";
+import { ChevronDown, Kanban, List, Plus, Search, Settings2, Upload } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { AccountTable, ContactTable, OpportunityTable } from "@/components/crm/CrmLists";
 import OpportunityKanban from "@/components/crm/OpportunityKanban";
@@ -19,20 +11,28 @@ import NewContactModal from "@/components/crm/NewContactModal";
 import NewOpportunityModal from "@/components/crm/NewOpportunityModal";
 import ManageStagesModal from "@/components/crm/ManageStagesModal";
 import ImportModal from "@/components/crm/ImportModal";
-import { btnPrimary, btnSecondary, inputClass } from "@/components/crm/ui";
+import {
+  Segmented,
+  btnPrimary,
+  btnSecondary,
+  inputClass,
+  selectClass,
+  surface,
+  text,
+} from "@/components/crm/ui";
 import { contactDisplayName, formatMoney } from "@/lib/crm/constants";
 import type { CrmLayout, CrmView } from "@/types/crm";
 
 const VIEW_LABELS: Record<CrmView, string> = {
-  opportunities: "All Opportunities",
-  accounts: "All Accounts",
-  contacts: "All Contacts",
+  opportunities: "Opportunities",
+  accounts: "Accounts",
+  contacts: "Contacts",
 };
 
 const NEW_LABELS: Record<CrmView, string> = {
-  opportunities: "New Opportunity",
-  accounts: "New Account",
-  contacts: "New Contact",
+  opportunities: "Opportunity",
+  accounts: "Account",
+  contacts: "Contact",
 };
 
 const SORTS: Record<CrmView, { value: string; label: string }[]> = {
@@ -88,8 +88,13 @@ export default function CrmDashboard() {
     const onClick = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("keydown", onKey);
+    };
   }, [menuOpen]);
 
   const changeView = (next: CrmView) => {
@@ -176,28 +181,31 @@ export default function CrmDashboard() {
   };
 
   return (
-    <div className="max-w-[1500px] mx-auto">
+    <>
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div className="flex items-center gap-3">
           <div className="relative" ref={menuRef}>
             <button
               type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
               onClick={() => setMenuOpen((o) => !o)}
-              className="flex items-center gap-1.5 text-2xl font-bold text-gray-900 hover:text-gray-700"
+              className={`flex items-center gap-1 -ml-1.5 px-1.5 h-8 rounded-md hover:bg-gray-100 ${text.pageTitle}`}
             >
               {VIEW_LABELS[view]}
-              <ChevronDown size={20} className="text-gray-400" />
+              <ChevronDown size={15} className="text-gray-400" />
             </button>
             {menuOpen && (
-              <div className="absolute left-0 top-full mt-1 z-30 w-56 bg-white border border-gray-200 rounded-lg shadow-xl py-1">
+              <div role="menu" className={`absolute left-0 top-full mt-1 z-30 w-44 py-1 ${surface.popover}`}>
                 {(Object.keys(VIEW_LABELS) as CrmView[]).map((v) => (
                   <button
                     key={v}
                     type="button"
+                    role="menuitem"
                     onClick={() => changeView(v)}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-green-50 ${
-                      v === view ? "font-semibold text-green-800" : "text-gray-700"
+                    className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-gray-50 ${
+                      v === view ? "font-medium text-green-800" : "text-gray-700"
                     }`}
                   >
                     {VIEW_LABELS[v]}
@@ -208,60 +216,44 @@ export default function CrmDashboard() {
           </div>
 
           {view === "opportunities" && (
-            <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm bg-white">
-              <button
-                type="button"
-                onClick={() => changeLayout("list")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 font-medium ${
-                  layout === "list" ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-50"
-                }`}
-              >
-                <List size={14} /> List
-              </button>
-              <button
-                type="button"
-                onClick={() => changeLayout("kanban")}
-                className={`flex items-center gap-1.5 px-3 py-1.5 font-medium ${
-                  layout === "kanban" ? "bg-gray-900 text-white" : "text-gray-600 hover:bg-gray-50"
-                }`}
-              >
-                <Kanban size={14} /> Kanban
-              </button>
-            </div>
+            <Segmented<CrmLayout>
+              ariaLabel="Layout"
+              value={layout}
+              onChange={changeLayout}
+              options={[
+                { value: "list", label: "List", icon: List },
+                { value: "kanban", label: "Kanban", icon: Kanban },
+              ]}
+            />
           )}
         </div>
 
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setModal({ kind: "import" })} className={btnSecondary}>
-            <Upload size={15} /> Import
+            <Upload size={14} /> Import
           </button>
           <button type="button" onClick={() => setModal({ kind: "stages" })} className={btnSecondary}>
-            <Settings2 size={15} /> Manage fields
+            <Settings2 size={14} /> Manage fields
           </button>
           <button type="button" onClick={openNew} className={btnPrimary}>
-            <Plus size={16} /> {NEW_LABELS[view]}
+            <Plus size={14} /> New {NEW_LABELS[view].toLowerCase()}
           </button>
         </div>
       </div>
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <div className="relative w-full sm:w-72">
-          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <div className="relative w-full sm:w-64">
+          <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search ${view}…`}
-            className={`${inputClass} pl-9`}
+            placeholder={`Search ${VIEW_LABELS[view].toLowerCase()}…`}
+            className={`${inputClass} pl-8`}
           />
         </div>
 
-        <select
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-          aria-label="Filter by owner"
-          className={`${inputClass} w-auto`}
-        >
+        <select value={owner} onChange={(e) => setOwner(e.target.value)} aria-label="Filter by owner" className={selectClass}>
           <option value="all">All owners</option>
           <option value="mine">My records</option>
           {members
@@ -278,7 +270,7 @@ export default function CrmDashboard() {
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
             aria-label="Filter by stage"
-            className={`${inputClass} w-auto`}
+            className={selectClass}
           >
             <option value="all">All stages</option>
             {stages.map((s) => (
@@ -289,12 +281,7 @@ export default function CrmDashboard() {
           </select>
         )}
 
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          aria-label="Sort"
-          className={`${inputClass} w-auto`}
-        >
+        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort" className={selectClass}>
           {SORTS[view].map((s) => (
             <option key={s.value} value={s.value}>
               Sort: {s.label}
@@ -302,9 +289,14 @@ export default function CrmDashboard() {
           ))}
         </select>
 
-        <p className="ml-auto text-sm text-gray-500">
+        <p className={`ml-auto ${text.secondary}`}>
           {countLabel}
-          {view === "opportunities" && ` · ${formatMoney(openValue)} open pipeline`}
+          {view === "opportunities" && (
+            <>
+              <span className="mx-1.5 text-gray-300">·</span>
+              <span className="text-gray-900 font-medium">{formatMoney(openValue)}</span> open
+            </>
+          )}
         </p>
       </div>
 
@@ -335,11 +327,8 @@ export default function CrmDashboard() {
       )}
       {modal?.kind === "stages" && <ManageStagesModal onClose={() => setModal(null)} />}
       {modal?.kind === "import" && (
-        <ImportModal
-          initialKind={view === "contacts" ? "contacts" : "accounts"}
-          onClose={() => setModal(null)}
-        />
+        <ImportModal initialKind={view === "contacts" ? "contacts" : "accounts"} onClose={() => setModal(null)} />
       )}
-    </div>
+    </>
   );
 }

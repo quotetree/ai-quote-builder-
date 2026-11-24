@@ -5,7 +5,7 @@ import Papa from "papaparse";
 import { Download, FileUp } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
-import { CrmModal, btnPrimary, btnSecondary } from "@/components/crm/ui";
+import { CrmModal, Segmented, btnPrimary, btnSecondary } from "@/components/crm/ui";
 import {
   parseAccountRows,
   parseContactRows,
@@ -126,23 +126,18 @@ export default function ImportModal({
       }
     >
       <div className="space-y-4">
-        <div className="inline-flex rounded-lg border border-gray-300 overflow-hidden text-sm">
-          {(["accounts", "contacts"] as ImportKind[]).map((k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setKind(k)}
-              className={`px-4 py-1.5 font-medium transition-colors ${
-                kind === k ? "bg-gray-900 text-white" : "bg-white text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              {k === "accounts" ? "Accounts" : "Contacts"}
-            </button>
-          ))}
-        </div>
+        <Segmented<ImportKind>
+          ariaLabel="Import type"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: "accounts", label: "Accounts" },
+            { value: "contacts", label: "Contacts" },
+          ]}
+        />
 
         <div
-          className="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center hover:border-green-600 transition-colors cursor-pointer"
+          className="border border-dashed border-gray-300 rounded-md px-4 py-5 text-center hover:border-green-600 hover:bg-green-50/30 transition-colors cursor-pointer"
           onClick={() => fileRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
@@ -150,8 +145,8 @@ export default function ImportModal({
             handleFile(e.dataTransfer.files?.[0]);
           }}
         >
-          <FileUp className="mx-auto text-gray-400 mb-2" size={26} />
-          <p className="text-sm font-medium text-gray-700">{fileName || "Choose a CSV file or drop it here"}</p>
+          <FileUp className="mx-auto text-gray-400 mb-1.5" size={20} strokeWidth={1.5} />
+          <p className="text-[13px] font-medium text-gray-700">{fileName || "Choose a CSV file or drop it here"}</p>
           <p className="text-xs text-gray-400 mt-1">
             {kind === "accounts"
               ? "Columns: Account Name, Website, Industry, Phone, Address, Type, Source, Notes"
@@ -166,16 +161,16 @@ export default function ImportModal({
           />
         </div>
 
-        <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1.5 text-sm text-green-700 hover:underline">
-          <Download size={14} />
+        <button type="button" onClick={downloadTemplate} className="inline-flex items-center gap-1.5 text-[13px] text-green-700 hover:underline">
+          <Download size={13} />
           Download {kind} CSV template
         </button>
 
         {parseError && <p className="text-sm text-red-600">{parseError}</p>}
 
         {parsed && (
-          <div className="border border-gray-200 rounded-lg overflow-hidden">
-            <div className="px-3 py-2 bg-gray-50 text-sm text-gray-700 border-b border-gray-200">
+          <div className="border border-gray-200 rounded-md overflow-hidden">
+            <div className="px-3 py-2 bg-gray-50 text-[13px] text-gray-700 border-b border-gray-200">
               <strong>{parsed.records.length}</strong> ready to import
               {parsed.skipped > 0 && <span className="text-amber-600"> · {parsed.skipped} skipped (no name)</span>}
               {kind === "contacts" && (
@@ -188,9 +183,9 @@ export default function ImportModal({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
+                <table className="w-full text-[13px]">
                   <thead>
-                    <tr className="text-left text-xs text-gray-500 uppercase">
+                    <tr className="text-left text-[11px] text-gray-500 uppercase tracking-wide">
                       {previewColumns.map((c) => (
                         <th key={c} className="px-3 py-2 font-medium">
                           {c === "account_name" ? "account" : c}

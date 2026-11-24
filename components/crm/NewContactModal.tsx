@@ -92,14 +92,16 @@ export default function NewContactModal({
         </>
       }
     >
-      <form id="new-contact-form" onSubmit={submit} className="space-y-4">
-        <Field label="First name">
-          <input autoFocus value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Last name">
-          <input value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Name" hint="Optional — filled from first and last name when left blank.">
+      <form id="new-contact-form" onSubmit={submit} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="First name">
+            <input autoFocus value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Last name">
+            <input value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} />
+          </Field>
+        </div>
+        <Field label="Full name" hint="Optional — built from first and last name when left blank.">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -107,9 +109,20 @@ export default function NewContactModal({
             className={inputClass}
           />
         </Field>
-        <Field label="Title">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Title">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Role">
+            <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>
+              {CONTACT_ROLES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
         <Field label="Account">
           <SearchSelect
             value={accountId}
@@ -119,33 +132,23 @@ export default function NewContactModal({
             placeholder="Search accounts…"
           />
         </Field>
-        <Field label="Email">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Phone">
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
-        </Field>
-        <Field label="Role">
-          <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>
-            {CONTACT_ROLES.map((r) => (
-              <option key={r.value} value={r.value}>
-                {r.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Owner">
-          <OwnerSelect value={ownerId} onChange={setOwnerId} />
-        </Field>
-        <Field label="Source">
-          <input value={source} onChange={(e) => setSource(e.target.value)} className={inputClass} />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Email">
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Phone">
+            <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} />
+          </Field>
+          <Field label="Owner">
+            <OwnerSelect value={ownerId} onChange={setOwnerId} />
+          </Field>
+          <Field label="Source">
+            <input value={source} onChange={(e) => setSource(e.target.value)} className={inputClass} />
+          </Field>
+        </div>
         <Field label="Notes">
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={inputClass} />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={inputClass} />
         </Field>
-        <p className="text-xs text-gray-400">
-          Contacts are saved to your organization and can be picked when creating projects and proposals.
-        </p>
       </form>
     </CrmModal>
   );

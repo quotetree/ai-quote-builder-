@@ -3,67 +3,149 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   CalendarDays,
   CheckSquare,
   FileText,
   Mail,
-  Pencil,
   Phone,
   StickyNote,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm, type ActivityFilter } from "@/components/crm/CrmProvider";
-import { btnPrimary, inputClass } from "@/components/crm/ui";
+import {
+  Avatar,
+  EmptyState,
+  TabBar,
+  btnGhost,
+  btnIcon,
+  btnPrimary,
+  inlineControlClass,
+  inlineSelectClass,
+  inputClass,
+  surface,
+  text,
+} from "@/components/crm/ui";
 import { formatDateTime } from "@/lib/crm/constants";
 import type { ActivityKind, CrmActivity } from "@/types/crm";
 
-// ── Layout helpers ───────────────────────────────────────────────────────────
-
-export function BackLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Link href={href} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-3">
-      <ArrowLeft size={14} />
-      {label}
-    </Link>
-  );
-}
+// ── Cards & rows ─────────────────────────────────────────────────────────────
 
 export function DetailCard({
   title,
   action,
   children,
+  flush,
 }: {
   title: string;
   action?: React.ReactNode;
   children: React.ReactNode;
+  /** Removes body padding so rows can run edge to edge (related lists). */
+  flush?: boolean;
 }) {
   return (
-    <section className="bg-white border border-gray-200 rounded-xl">
-      <header className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-        <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
+    <section className={surface.card}>
+      <header className="flex items-center justify-between h-10 px-4 border-b border-gray-200">
+        <h2 className={text.sectionTitle}>{title}</h2>
         {action}
       </header>
-      <div className="px-4 py-2">{children}</div>
+      <div className={flush ? "" : "px-4 py-1"}>{children}</div>
     </section>
+  );
+}
+
+/** A labelled group of fields inside a DetailCard. */
+export function DetailSection({ title, children }: { title?: string; children: React.ReactNode }) {
+  return (
+    <div className="py-2.5 border-t border-gray-100 first:border-t-0">
+      {title && <h3 className={`${text.eyebrow} mb-1`}>{title}</h3>}
+      <div>{children}</div>
+    </div>
   );
 }
 
 export function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 py-1.5">
-      <span className="w-32 flex-shrink-0 pt-1.5 text-xs font-medium text-gray-500">{label}</span>
-      <div className="flex-1 min-w-0">{children}</div>
+    <div className="grid grid-cols-[104px_minmax(0,1fr)] items-start gap-2">
+      <span className={`${text.label} pt-[6px] truncate`} title={label}>
+        {label}
+      </span>
+      <div className="min-w-0">{children}</div>
     </div>
+  );
+}
+
+/** Read-only value aligned with editable ones. */
+export function StaticValue({ children }: { children: React.ReactNode }) {
+  return <p className="py-[5px] text-[13px] leading-5 text-gray-500 border border-transparent">{children}</p>;
+}
+
+export function RelatedCard({
+  title,
+  count,
+  onAdd,
+  addLabel = "Add",
+  empty,
+  children,
+}: {
+  title: string;
+  count: number;
+  onAdd?: () => void;
+  addLabel?: string;
+  empty: { title: string; description?: string };
+  children: React.ReactNode;
+}) {
+  return (
+    <DetailCard
+      title={`${title} · ${count}`}
+      flush
+      action={
+        onAdd && (
+          <button type="button" onClick={onAdd} className={`${btnGhost} !h-7 !px-2 !text-xs`}>
+            + {addLabel}
+          </button>
+        )
+      }
+    >
+      {count === 0 ? (
+        <EmptyState title={empty.title} description={empty.description} />
+      ) : (
+        <ul className="divide-y divide-gray-100">{children}</ul>
+      )}
+    </DetailCard>
+  );
+}
+
+export function RelatedRow({
+  href,
+  title,
+  subtitle,
+  trailing,
+}: {
+  href: string;
+  title: string;
+  subtitle?: string | null;
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <li>
+      <Link href={href} className="flex items-center justify-between gap-3 px-4 py-2 hover:bg-gray-50 transition-colors">
+        <span className="min-w-0">
+          <span className="block text-[13px] font-medium text-gray-900 truncate">{title}</span>
+          {subtitle && <span className="block text-xs text-gray-500 truncate">{subtitle}</span>}
+        </span>
+        {trailing && <span className="flex items-center gap-3 flex-shrink-0 text-[13px] text-gray-600">{trailing}</span>}
+      </Link>
+    </li>
   );
 }
 
 export function NotFound({ what, backHref }: { what: string; backHref: string }) {
   return (
-    <div className="max-w-md mx-auto mt-20 text-center">
-      <h1 className="text-lg font-semibold text-gray-900">{what} not found</h1>
-      <p className="text-sm text-gray-500 mt-1">It may have been deleted, or it belongs to a different organization.</p>
+    <div className="max-w-sm mx-auto mt-24 text-center">
+      <h1 className="text-[15px] font-medium text-gray-900">{what} not found</h1>
+      <p className={`${text.secondary} mt-1`}>It may have been deleted, or it belongs to a different organization.</p>
       <Link href={backHref} className={`${btnPrimary} mt-4`}>
         Back to CRM
       </Link>
@@ -120,11 +202,7 @@ export function EditableField({
   if (options) {
     return (
       <DetailRow label={label}>
-        <select
-          value={value ?? ""}
-          onChange={(e) => void save(e.target.value)}
-          className="w-full px-2 py-1.5 -ml-2 text-sm text-gray-900 bg-transparent rounded-md border border-transparent hover:border-gray-300 focus:border-green-600 focus:outline-none focus:bg-white"
-        >
+        <select value={value ?? ""} onChange={(e) => void save(e.target.value)} className={inlineSelectClass}>
           <option value="">—</option>
           {options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -141,22 +219,21 @@ export function EditableField({
       setEditing(false);
       void save(draft);
     };
+    const cancel = () => {
+      setDraft(value ?? "");
+      setEditing(false);
+    };
     return (
       <DetailRow label={label}>
         {type === "textarea" ? (
           <textarea
             autoFocus
-            rows={4}
+            rows={3}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setDraft(value ?? "");
-                setEditing(false);
-              }
-            }}
-            className={inputClass}
+            onKeyDown={(e) => e.key === "Escape" && cancel()}
+            className={`${inlineControlClass} !bg-white`}
           />
         ) : (
           <input
@@ -167,12 +244,9 @@ export function EditableField({
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-              if (e.key === "Escape") {
-                setDraft(value ?? "");
-                setEditing(false);
-              }
+              if (e.key === "Escape") cancel();
             }}
-            className={inputClass}
+            className={`${inlineControlClass} !bg-white`}
           />
         )}
       </DetailRow>
@@ -185,12 +259,16 @@ export function EditableField({
       <button
         type="button"
         onClick={() => setEditing(true)}
-        className="group w-full flex items-start justify-between gap-2 text-left px-2 py-1.5 -ml-2 rounded-md hover:bg-gray-100"
+        title="Click to edit"
+        className="block w-[calc(100%+0.5rem)] -ml-2 px-2 py-[5px] text-left border border-transparent rounded-md hover:border-gray-200 hover:bg-gray-50 transition-colors cursor-text"
       >
-        <span className={`text-sm whitespace-pre-wrap break-words ${shown ? "text-gray-900" : "text-gray-400"}`}>
+        <span
+          className={`block text-[13px] leading-5 whitespace-pre-wrap break-words ${
+            shown ? "text-gray-900" : "text-gray-400"
+          }`}
+        >
           {shown || placeholder}
         </span>
-        <Pencil size={12} className="mt-1 flex-shrink-0 text-gray-300 opacity-0 group-hover:opacity-100" />
       </button>
     </DetailRow>
   );
@@ -200,23 +278,11 @@ export function EditableField({
 
 type PanelTab = "activity" | "tasks" | "events" | "documents";
 
-const KIND_META: Record<ActivityKind, { label: string; icon: typeof Phone; placeholder: string }> = {
+const KIND_META: Record<ActivityKind, { label: string; icon: LucideIcon; placeholder: string }> = {
   note: { label: "Note", icon: StickyNote, placeholder: "Jot down a note…" },
   call: { label: "Call", icon: Phone, placeholder: "What did you discuss?" },
   email: { label: "Email", icon: Mail, placeholder: "Summarize the email…" },
 };
-
-function ComingSoon({ icon: Icon, title }: { icon: typeof Phone; title: string }) {
-  return (
-    <div className="flex flex-col items-center text-center py-14 px-6">
-      <span className="p-3 bg-gray-100 rounded-full text-gray-400 mb-3">
-        <Icon size={20} />
-      </span>
-      <p className="text-sm font-medium text-gray-700">{title}</p>
-      <p className="text-xs text-gray-400 mt-1">Coming in the next phase of the CRM.</p>
-    </div>
-  );
-}
 
 export function ActivityPanel({
   filter,
@@ -289,45 +355,31 @@ export function ActivityPanel({
   ];
 
   return (
-    <section className="bg-white border border-gray-200 rounded-xl">
-      <div className="flex border-b border-gray-200 px-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`px-4 py-3 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              tab === t.id ? "border-green-600 text-green-800" : "border-transparent text-gray-500 hover:text-gray-800"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+    <section className={surface.card}>
+      <TabBar tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === "activity" && (
         <div className="p-4">
-          <form onSubmit={submit} className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-            <div className="flex items-center gap-1.5 mb-2.5">
+          <form onSubmit={submit} className="border border-gray-200 rounded-md bg-gray-50/60 p-3">
+            <div className="flex items-center gap-1 mb-2">
               {(Object.keys(KIND_META) as ActivityKind[]).map((k) => {
                 const Icon = KIND_META[k].icon;
+                const active = kind === k;
                 return (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setKind(k)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
-                      kind === k
-                        ? "bg-gray-900 text-white border-gray-900"
-                        : "bg-white text-gray-600 border-gray-300 hover:bg-gray-100"
+                    className={`inline-flex items-center gap-1.5 h-7 px-2 text-xs font-medium rounded transition-colors ${
+                      active ? "bg-white text-gray-900 border border-gray-200" : "text-gray-500 hover:text-gray-800 border border-transparent"
                     }`}
                   >
-                    <Icon size={13} />
-                    Log {KIND_META[k].label.toLowerCase()}
+                    <Icon size={12} />
+                    {KIND_META[k].label}
                   </button>
                 );
               })}
-              <span className="ml-auto text-[11px] text-gray-400">Tasks &amp; events coming soon</span>
+              <span className={`ml-auto ${text.meta}`}>Tasks &amp; events coming soon</span>
             </div>
             <input
               value={subject}
@@ -338,7 +390,7 @@ export function ActivityPanel({
             <textarea
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              rows={3}
+              rows={2}
               placeholder={KIND_META[kind].placeholder}
               className={inputClass}
             />
@@ -349,39 +401,45 @@ export function ActivityPanel({
             </div>
           </form>
 
-          <div className="mt-5">
-            {items === null && <p className="text-sm text-gray-400 py-4">Loading activity…</p>}
+          <div className="mt-4">
+            {items === null && <p className={`${text.secondary} py-3`}>Loading activity…</p>}
             {items?.length === 0 && (
-              <p className="text-sm text-gray-400 text-center py-6">
-                No activity yet. Log a call, email or note above to start the timeline.
-              </p>
+              <EmptyState
+                icon={StickyNote}
+                title="No activity yet"
+                description="Log a call, email or note above to start the timeline."
+              />
             )}
-            <ol className="space-y-4">
+            <ol className="divide-y divide-gray-100">
               {items?.map((a) => {
                 const meta = KIND_META[a.kind] ?? KIND_META.note;
                 const Icon = meta.icon;
+                const author = ownerName(a.created_by);
                 return (
-                  <li key={a.id} className="group flex gap-3">
-                    <span className="w-8 h-8 flex-shrink-0 rounded-full bg-green-50 text-green-700 flex items-center justify-center">
-                      <Icon size={15} />
+                  <li key={a.id} className="group flex gap-3 py-3 first:pt-0">
+                    <span className="mt-0.5 w-6 h-6 flex-shrink-0 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center">
+                      <Icon size={12} />
                     </span>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-medium text-gray-900 break-words">
+                        <p className="text-[13px] font-medium text-gray-900 break-words">
                           {a.subject || `${meta.label} logged`}
                         </p>
                         <button
                           type="button"
                           onClick={() => void remove(a.id)}
                           aria-label="Delete activity"
-                          className="p-1 text-gray-300 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                          className={`${btnIcon} !h-6 !w-6 -mt-0.5 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:!text-red-600`}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={13} />
                         </button>
                       </div>
-                      {a.body && <p className="text-sm text-gray-600 whitespace-pre-wrap break-words mt-0.5">{a.body}</p>}
-                      <p className="text-xs text-gray-400 mt-1">
-                        {meta.label} · {ownerName(a.created_by)} · {formatDateTime(a.created_at)}
+                      {a.body && (
+                        <p className="text-[13px] leading-5 text-gray-600 whitespace-pre-wrap break-words mt-0.5">{a.body}</p>
+                      )}
+                      <p className={`${text.meta} mt-1 flex items-center gap-1.5`}>
+                        <Avatar name={author} size={14} />
+                        {author} · {meta.label} · {formatDateTime(a.created_at)}
                       </p>
                     </div>
                   </li>
@@ -392,9 +450,13 @@ export function ActivityPanel({
         </div>
       )}
 
-      {tab === "tasks" && <ComingSoon icon={CheckSquare} title="Tasks and assignments" />}
-      {tab === "events" && <ComingSoon icon={CalendarDays} title="Events and meetings" />}
-      {tab === "documents" && (documents ?? <ComingSoon icon={FileText} title="Documents" />)}
+      {tab === "tasks" && (
+        <EmptyState icon={CheckSquare} title="Tasks and assignments" description="Coming in the next phase of the CRM." />
+      )}
+      {tab === "events" && (
+        <EmptyState icon={CalendarDays} title="Events and meetings" description="Coming in the next phase of the CRM." />
+      )}
+      {tab === "documents" && (documents ?? <EmptyState icon={FileText} title="Documents" />)}
     </section>
   );
 }

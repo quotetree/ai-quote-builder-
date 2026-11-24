@@ -2,11 +2,18 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Calendar, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
-import { formatDate, formatMoneyCompact, initials } from "@/lib/crm/constants";
-import type { CrmOpportunity } from "@/types/crm";
+import { Avatar, btnIcon } from "@/components/crm/ui";
+import { formatDate, formatMoneyCompact } from "@/lib/crm/constants";
+import type { CrmOpportunity, StageKind } from "@/types/crm";
+
+const DOT: Record<StageKind, string> = {
+  open: "bg-gray-400",
+  won: "bg-brand-green",
+  lost: "bg-red-400",
+};
 
 export default function OpportunityKanban({
   opportunities,
@@ -45,14 +52,13 @@ export default function OpportunityKanban({
   };
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-4 items-start">
+    <div className="flex gap-3 overflow-x-auto pb-3 items-start">
       {columns.map(({ stage, items, total }) => {
         const isOver = overStage === stage.id && draggingId !== null;
-        const accent =
-          stage.kind === "won" ? "border-t-green-600" : stage.kind === "lost" ? "border-t-red-400" : "border-t-gray-400";
         return (
           <section
             key={stage.id}
+            aria-label={stage.name}
             onDragOver={(e) => {
               if (!draggingId) return;
               e.preventDefault();
@@ -68,86 +74,77 @@ export default function OpportunityKanban({
               e.preventDefault();
               void drop(stage.id, null);
             }}
-            className={`w-72 flex-shrink-0 rounded-xl border border-gray-200 border-t-4 ${accent} bg-gray-50 transition-colors ${
-              isOver ? "bg-green-50 border-green-300" : ""
+            className={`w-[264px] flex-shrink-0 rounded-lg border transition-colors ${
+              isOver ? "bg-green-50/60 border-green-300" : "bg-gray-50 border-gray-200"
             }`}
           >
-            <header className="px-3 pt-3 pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-gray-900 truncate">{stage.name}</h3>
-                <button
-                  type="button"
-                  onClick={() => onAdd(stage.id)}
-                  aria-label={`Add opportunity to ${stage.name}`}
-                  className="p-1 rounded-md text-gray-400 hover:text-gray-700 hover:bg-gray-200"
-                >
-                  <Plus size={15} />
-                </button>
-              </div>
-              <p className="text-xs text-gray-500 mt-0.5">
-                {items.length} opportunit{items.length === 1 ? "y" : "ies"} · {formatMoneyCompact(total)}
-              </p>
+            <header className="flex items-center gap-2 h-10 pl-3 pr-1.5">
+              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${DOT[stage.kind]}`} />
+              <h3 className="text-[13px] font-medium text-gray-900 truncate">{stage.name}</h3>
+              <span className="text-xs text-gray-400 tabular-nums">{items.length}</span>
+              <span className="ml-auto text-xs text-gray-500 tabular-nums">{formatMoneyCompact(total)}</span>
+              <button
+                type="button"
+                onClick={() => onAdd(stage.id)}
+                aria-label={`Add opportunity to ${stage.name}`}
+                className={`${btnIcon} !h-6 !w-6`}
+              >
+                <Plus size={14} />
+              </button>
             </header>
 
-            <div className="px-2 pb-2 space-y-2 min-h-[56px]">
-              {items.map((o) => (
-                <article
-                  key={o.id}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.effectAllowed = "move";
-                    e.dataTransfer.setData("text/plain", o.id);
-                    setDraggingId(o.id);
-                  }}
-                  onDragEnd={() => {
-                    setDraggingId(null);
-                    setOverStage(null);
-                    setOverCard(null);
-                  }}
-                  onDragOver={(e) => {
-                    if (!draggingId || draggingId === o.id) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setOverStage(stage.id);
-                    setOverCard(o.id);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    void drop(stage.id, o.id);
-                  }}
-                  className={`bg-white rounded-lg border p-3 shadow-sm cursor-grab active:cursor-grabbing transition-shadow hover:shadow-md ${
-                    draggingId === o.id ? "opacity-40" : ""
-                  } ${overCard === o.id ? "border-green-500 border-t-2" : "border-gray-200"}`}
-                >
-                  <Link
-                    href={`/crm/opportunities/${o.id}`}
-                    draggable={false}
-                    className="block text-sm font-medium text-gray-900 hover:underline line-clamp-2"
+            <div className="px-2 pb-2 space-y-1.5 min-h-[48px]">
+              {items.map((o) => {
+                const owner = ownerName(o.owner_id);
+                return (
+                  <article
+                    key={o.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", o.id);
+                      setDraggingId(o.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setOverStage(null);
+                      setOverCard(null);
+                    }}
+                    onDragOver={(e) => {
+                      if (!draggingId || draggingId === o.id) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setOverStage(stage.id);
+                      setOverCard(o.id);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void drop(stage.id, o.id);
+                    }}
+                    className={`bg-white rounded-md border px-3 py-2.5 cursor-grab active:cursor-grabbing transition-colors hover:border-gray-300 ${
+                      draggingId === o.id ? "opacity-40" : ""
+                    } ${overCard === o.id ? "border-green-600" : "border-gray-200"}`}
                   >
-                    {o.name}
-                  </Link>
-                  <p className="text-xs text-gray-500 mt-0.5 truncate">{accountById(o.account_id)?.name ?? "No account"}</p>
-                  <div className="flex items-center justify-between mt-2.5">
-                    <span className="text-sm font-semibold text-gray-900">{formatMoneyCompact(o.amount)}</span>
-                    <span
-                      title={ownerName(o.owner_id)}
-                      className="w-6 h-6 rounded-full bg-green-100 text-green-800 text-[10px] font-semibold flex items-center justify-center"
+                    <Link
+                      href={`/crm/opportunities/${o.id}`}
+                      draggable={false}
+                      className="block text-[13px] font-medium leading-snug text-gray-900 hover:underline line-clamp-2"
                     >
-                      {initials(ownerName(o.owner_id))}
-                    </span>
-                  </div>
-                  {o.close_date && (
-                    <p className="flex items-center gap-1 text-xs text-gray-400 mt-1.5">
-                      <Calendar size={11} />
-                      {formatDate(o.close_date)}
-                    </p>
-                  )}
-                </article>
-              ))}
-              {items.length === 0 && (
-                <p className="text-xs text-gray-400 text-center py-3">Drop an opportunity here</p>
-              )}
+                      {o.name}
+                    </Link>
+                    <p className="text-xs text-gray-500 mt-0.5 truncate">{accountById(o.account_id)?.name ?? "No account"}</p>
+                    <div className="flex items-center justify-between mt-2">
+                      <span className="text-[13px] font-medium text-gray-900 tabular-nums">{formatMoneyCompact(o.amount)}</span>
+                      <span className="flex items-center gap-2 text-[11px] text-gray-400">
+                        {o.close_date && <span>{formatDate(o.close_date)}</span>}
+                        <Avatar name={owner} size={18} />
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+              {items.length === 0 && <p className="text-xs text-gray-400 text-center py-3">No opportunities</p>}
             </div>
           </section>
         );

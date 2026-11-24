@@ -38,7 +38,7 @@ function StageRow({
   };
 
   return (
-    <div className="flex items-center gap-2 p-2 border border-gray-200 rounded-lg bg-white">
+    <div className="flex items-center gap-2 px-1.5 py-1.5 border border-gray-200 rounded-md bg-white">
       <div className="flex flex-col">
         <button
           type="button"
@@ -47,7 +47,7 @@ function StageRow({
           aria-label="Move stage up"
           className="p-0.5 text-gray-400 hover:text-gray-700 disabled:opacity-30"
         >
-          <ArrowUp size={14} />
+          <ArrowUp size={13} />
         </button>
         <button
           type="button"
@@ -56,7 +56,7 @@ function StageRow({
           aria-label="Move stage down"
           className="p-0.5 text-gray-400 hover:text-gray-700 disabled:opacity-30"
         >
-          <ArrowDown size={14} />
+          <ArrowDown size={13} />
         </button>
       </div>
 
@@ -114,7 +114,7 @@ function StageRow({
         title={total <= 1 ? "You need at least one stage" : "Delete stage"}
         className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-30 disabled:hover:text-gray-400"
       >
-        <Trash2 size={15} />
+        <Trash2 size={14} />
       </button>
     </div>
   );
@@ -179,7 +179,7 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
 
   return (
     <CrmModal
-      title="Manage fields — pipeline stages"
+      title="Manage pipeline stages"
       onClose={onClose}
       maxWidth="max-w-2xl"
       footer={
@@ -188,12 +188,12 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
         </button>
       }
     >
-      <p className="text-sm text-gray-500 mb-4">
-        These stages become the columns on your opportunity board. Rename them, set the win probability, mark
-        which ones close a deal, reorder them, or add and delete your own.
+      <p className="text-[13px] text-gray-500 mb-3">
+        Stages are the columns on your opportunity board. Rename, reorder, set win probability, or mark which stages
+        close a deal.
       </p>
 
-      <div className="flex items-center gap-2 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+      <div className="flex items-center gap-2 px-1.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">
         <span className="w-6" />
         <span className="flex-1">Stage</span>
         <span className="w-20 text-right">Win %</span>
@@ -217,8 +217,8 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
       </div>
 
       {pendingDelete && (
-        <div className="mt-4 p-3 border border-red-200 bg-red-50 rounded-lg">
-          <p className="text-sm text-gray-800">
+        <div className="mt-3 p-3 border border-red-200 bg-red-50 rounded-md">
+          <p className="text-[13px] text-gray-800">
             Delete <strong>{pendingDelete.name}</strong>?
             {pendingCount > 0
               ? ` ${pendingCount} opportunit${pendingCount === 1 ? "y is" : "ies are"} in this stage — choose where to move ${pendingCount === 1 ? "it" : "them"}.`
@@ -251,7 +251,7 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
         </div>
       )}
 
-      <form onSubmit={handleAdd} className="mt-4 flex gap-2">
+      <form onSubmit={handleAdd} className="mt-3 flex gap-2">
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
@@ -259,7 +259,7 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
           className={`${inputClass} flex-1`}
         />
         <button type="submit" disabled={adding || !newName.trim()} className={btnPrimary}>
-          <Plus size={15} />
+          <Plus size={14} />
           Add stage
         </button>
       </form>
