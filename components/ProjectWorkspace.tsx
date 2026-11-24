@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { MessageSquare, FolderOpen, FileText, Settings, Trash2, Edit2, Share2, Copy } from "lucide-react";
+import { MessageSquare, FolderOpen, FileText, MoreHorizontal, Trash2, Edit2, Share2, Copy, ExternalLink } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import DrivePanel from "./DrivePanel";
 import LogPanel from "./LogPanel";
 import ProjectChatPanel from "./project-chat/ProjectChatPanel";
@@ -37,6 +39,29 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
   const { updateProject, deleteProject } = useProjects();
   const router = useRouter();
   const canManageProject = isOwner;
+
+  // The CRM project linked to this quote folder (if any), so we can offer "Open in CRM".
+  const [crmProjectId, setCrmProjectId] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setCrmProjectId(null);
+    (async () => {
+      try {
+        const { data } = await createClient()
+          .from("crm_opportunities")
+          .select("id")
+          .eq("project_id", projectId)
+          .limit(1)
+          .maybeSingle();
+        if (!cancelled) setCrmProjectId((data?.id as string | undefined) ?? null);
+      } catch {
+        // CRM unavailable: just don't show the shortcut.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   const selectDriveTab = () => {
     setMainTab("drive");
@@ -177,13 +202,29 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
           <span className="hidden sm:inline shrink-0">/</span>
           <span className="text-gray-900 font-medium truncate">{currentProjectName}</span>
         </div>
+        <div className="flex items-center gap-2 shrink-0">
+        {crmProjectId && (
+          <Link
+            href={`/crm/projects/${crmProjectId}`}
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 text-[13px] font-medium rounded-md whitespace-nowrap text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 transition-colors"
+          >
+            <ExternalLink size={14} className="flex-shrink-0" />
+            Open in CRM
+          </Link>
+        )}
         {canManageProject && (
           <div className="relative">
             <button
+              type="button"
+              aria-label="More actions"
+              aria-haspopup="menu"
+              aria-expanded={showSettings}
               onClick={() => setShowSettings(!showSettings)}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              className={`inline-flex items-center justify-center h-8 w-8 rounded-md border border-gray-300 text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition-colors ${
+                showSettings ? "bg-gray-100" : "bg-white"
+              }`}
             >
-              <Settings size={18} className="text-gray-600" />
+              <MoreHorizontal size={16} />
             </button>
 
             {showSettings && (
@@ -221,6 +262,7 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
             )}
           </div>
         )}
+        </div>
       </div>
 
       <div className="flex border-b border-gray-200 bg-white px-2 sm:px-4 overflow-x-auto">
