@@ -6,9 +6,7 @@ import { useRouter } from "next/navigation";
 import { Building2, ChevronLeft, ChevronRight, Contact, Target } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { Avatar, EmptyState, Pill, btnIcon, surface } from "@/components/crm/ui";
-import { ForecastPill } from "@/components/crm/ForecastBits";
 import { ACCOUNT_TYPES, contactDisplayName, formatDate, formatMoney, labelFor } from "@/lib/crm/constants";
-import { isPastDue } from "@/lib/crm/forecast";
 import type { CrmAccount, CrmContact, CrmOpportunity } from "@/types/crm";
 
 const PAGE_SIZE = 25;
@@ -143,9 +141,8 @@ export function OpportunityTable({ rows }: { rows: CrmOpportunity[] }) {
         { label: "Account" },
         { label: "Contact" },
         { label: "Stage" },
-        { label: "Forecast" },
         { label: "Amount", align: "right" },
-        { label: "Forecast date" },
+        { label: "Close date" },
         { label: "Owner" },
       ]}
       isEmpty={rows.length === 0}
@@ -171,19 +168,8 @@ export function OpportunityTable({ rows }: { rows: CrmOpportunity[] }) {
                 muted
               )}
             </td>
-            <td className={cell}>
-              <ForecastPill category={o.forecast_category} />
-            </td>
             <td className={`${cell} text-right text-gray-900 tabular-nums`}>{formatMoney(o.amount)}</td>
-            <td className={cell}>
-              {o.close_date ? (
-                <span className={isPastDue(o) ? "text-red-600 font-medium" : undefined} title={isPastDue(o) ? "Past the forecast date" : undefined}>
-                  {formatDate(o.close_date)}
-                </span>
-              ) : (
-                muted
-              )}
-            </td>
+            <td className={cell}>{o.close_date ? formatDate(o.close_date) : muted}</td>
             <td className={cell}>
               <OwnerCell id={o.owner_id} />
             </td>

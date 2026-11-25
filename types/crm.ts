@@ -2,17 +2,6 @@ export type OpportunityStatus = "open" | "won" | "lost";
 export type StageKind = "open" | "won" | "lost";
 export type ActivityKind = "note" | "call" | "email";
 
-/**
- * Where a project sits in the sales forecast.
- *  - forecasted:     expected to close in the month of its forecast date
- *  - non_forecasted: open, but not expected to close that month
- *  - won:            approved to move forward
- *  - stale:          disqualified
- *  - expired:        quote is void / no longer applicable
- * Pipeline = won + forecasted + non_forecasted (stale and expired are excluded).
- */
-export type ForecastCategory = "forecasted" | "non_forecasted" | "won" | "stale" | "expired";
-
 export type TaskStatus = "open" | "done";
 export type TaskPriority = "low" | "normal" | "high";
 
@@ -79,10 +68,7 @@ export interface CrmOpportunity {
   stage_id: string | null;
   amount: number;
   probability: number | null;
-  /** The forecast date: expected close date, or the date it was won / marked stale / expired. */
   close_date: string | null;
-  forecast_category: ForecastCategory;
-  forecast_reason: string | null;
   owner_id: string | null;
   status: OpportunityStatus;
   source: string | null;
@@ -132,5 +118,5 @@ export interface CrmMember {
   email: string | null;
 }
 
-export type CrmView = "opportunities" | "accounts" | "contacts" | "forecast";
+export type CrmView = "opportunities" | "accounts" | "contacts";
 export type CrmLayout = "list" | "kanban";

@@ -559,9 +559,9 @@ export function EmptyState({
   );
 }
 
-export const FORECAST_MIGRATION = "supabase/migrations/20261125000000_crm_forecast_and_tasks.sql";
+export const TASKS_MIGRATION = "supabase/migrations/20261125000000_crm_tasks.sql";
 
-/** Shown wherever a feature needs the forecast / tasks migration that hasn't been applied yet. */
+/** Shown wherever a feature needs the tasks migration that hasn't been applied yet. */
 export function MigrationNotice({ what }: { what: string }) {
   return (
     <div className="flex items-start gap-2.5 px-3 py-2.5 mb-4 rounded-md border border-amber-200 bg-amber-50">
@@ -569,9 +569,8 @@ export function MigrationNotice({ what }: { what: string }) {
       <div className="text-[13px] leading-5 text-amber-900">
         <p className="font-medium">One-time setup needed for {what}</p>
         <p className="text-amber-800">
-          Run <code className="px-1 bg-amber-100 rounded text-xs">{FORECAST_MIGRATION}</code> in the Supabase SQL editor,
-          then refresh. Until then, forecast categories are estimated from each project&apos;s stage and can&apos;t be
-          edited, and tasks are unavailable.
+          Run <code className="px-1 bg-amber-100 rounded text-xs">{TASKS_MIGRATION}</code> in the Supabase SQL editor,
+          then refresh.
         </p>
       </div>
     </div>

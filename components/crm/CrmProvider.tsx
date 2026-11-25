@@ -12,12 +12,6 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { DEFAULT_STAGES, blankToNull, contactDisplayName } from "@/lib/crm/constants";
 import type { ImportAccountRecord, ImportContactRecord } from "@/lib/crm/importParser";
-import {
-  deriveCategoryFromStatus,
-  forecastPatchForStage,
-  stageKindForCategory,
-  todayISO,
-} from "@/lib/crm/forecast";
 import type {
   ActivityKind,
   CrmAccount,
@@ -27,7 +21,6 @@ import type {
   CrmOpportunity,
   CrmStage,
   CrmTask,
-  ForecastCategory,
   StageKind,
   TaskPriority,
 } from "@/types/crm";
@@ -104,11 +97,6 @@ function normalizeOpportunity(row: Record<string, unknown>): CrmOpportunity {
     amount: Number(row.amount) || 0,
     tags: Array.isArray(row.tags) ? row.tags : [],
     position: Number(row.position) || 0,
-    // Before the forecast migration is applied there's no category column: derive one so the UI still works.
-    forecast_category:
-      (row.forecast_category as ForecastCategory | undefined) ??
-      deriveCategoryFromStatus((row.status as CrmOpportunity["status"]) ?? "open"),
-    forecast_reason: (row.forecast_reason as string | null | undefined) ?? null,
   } as CrmOpportunity;
 }
 
@@ -126,15 +114,6 @@ function normalizeTask(row: Record<string, unknown>): CrmTask {
     completed_at: null,
     ...row,
   } as CrmTask;
-}
-
-const FORECAST_COLUMNS = ["forecast_category", "forecast_reason"] as const;
-
-/** Removes forecast columns from a write while the forecast migration hasn't been applied. */
-function withoutForecastColumns<T extends Record<string, unknown>>(patch: T): T {
-  const copy: Record<string, unknown> = { ...patch };
-  for (const key of FORECAST_COLUMNS) delete copy[key];
-  return copy as T;
 }
 
 function statusForKind(kind: StageKind | undefined): CrmOpportunity["status"] {
@@ -182,8 +161,6 @@ interface CrmContextValue {
   /** CRM tables aren't in the database yet (migration not applied). */
   setupNeeded: boolean;
   loadError: string | null;
-  /** The forecast columns exist (migration 20261125000000 applied). */
-  forecastReady: boolean;
   /** The tasks table exists (migration 20261125000000 applied). */
   tasksReady: boolean;
   organizationId: string | null;
@@ -268,7 +245,6 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
   const [contacts, setContacts] = useState<CrmContact[]>([]);
   const [opportunities, setOpportunities] = useState<CrmOpportunity[]>([]);
   const [tasks, setTasks] = useState<CrmTask[]>([]);
-  const [forecastReady, setForecastReady] = useState(true);
   const [tasksReady, setTasksReady] = useState(true);
 
   // Latest snapshots for actions that must read current state without re-creating callbacks.
@@ -277,13 +253,11 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
   const contactsRef = useRef(contacts);
   const opportunitiesRef = useRef(opportunities);
   const tasksRef = useRef(tasks);
-  const forecastReadyRef = useRef(forecastReady);
   stagesRef.current = stages;
   accountsRef.current = accounts;
   contactsRef.current = contacts;
   opportunitiesRef.current = opportunities;
   tasksRef.current = tasks;
-  forecastReadyRef.current = forecastReady;
 
   const fetchAll = useCallback(
     async (table: string, orderColumn: string, ascending: boolean): Promise<Record<string, unknown>[]> => {
@@ -362,12 +336,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       setContacts(contactRows.map(normalizeContact));
       setOpportunities(opportunityRows.map(normalizeOpportunity));
 
-      // Forecast + tasks come from a later migration. Detect it so the app still works without it.
-      const { error: forecastProbeError } = await supabase
-        .from("crm_opportunities")
-        .select("forecast_category")
-        .limit(1);
-      setForecastReady(!forecastProbeError);
+      // Tasks come from a later migration. Detect it so the app still works without it.
       try {
         const taskRows = await fetchAll("crm_tasks", "created_at", false);
         setTasks(taskRows.map(normalizeTask));
@@ -597,27 +566,19 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         stageList.find((s) => s.kind === "open") ||
         stageList[0];
 
-      // A project created straight into a closed stage starts as Won / Stale; otherwise Non-forecasted.
-      const stagePatch = forecastPatchForStage(
-        { forecast_category: "non_forecasted", close_date: null },
-        stage?.kind ?? "open"
-      );
-      const row = {
-        owner_id: userId,
-        created_by: userId,
-        ...input,
-        name: input.name.trim(),
-        organization_id: orgId,
-        stage_id: stage?.id ?? null,
-        status: statusForKind(stage?.kind),
-        probability: input.probability ?? stage?.probability ?? null,
-        position: nextPositionIn(stage?.id ?? null),
-        forecast_category: input.forecast_category ?? stagePatch.forecast_category ?? "non_forecasted",
-        close_date: input.close_date ?? stagePatch.close_date ?? null,
-      };
       const { data, error } = await supabase
         .from("crm_opportunities")
-        .insert(forecastReadyRef.current ? row : withoutForecastColumns(row))
+        .insert({
+          owner_id: userId,
+          created_by: userId,
+          ...input,
+          name: input.name.trim(),
+          organization_id: orgId,
+          stage_id: stage?.id ?? null,
+          status: statusForKind(stage?.kind),
+          probability: input.probability ?? stage?.probability ?? null,
+          position: nextPositionIn(stage?.id ?? null),
+        })
         .select("*")
         .single();
       if (error) throw friendlyError(error, "Could not create the opportunity.");
@@ -644,35 +605,13 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       const before = opportunitiesRef.current.find((o) => o.id === id);
       if (!before) return;
 
-      let fullPatch: Partial<CrmOpportunity> = { ...patch };
-
-      // Choosing a forecast category that needs a different kind of stage (Won → a won stage,
-      // Stale → a lost stage, anything else → an open stage) moves the project there too.
-      if (
-        patch.forecast_category &&
-        patch.forecast_category !== before.forecast_category &&
-        patch.stage_id === undefined
-      ) {
-        const wantKind = stageKindForCategory(patch.forecast_category);
-        const currentKind = stagesRef.current.find((s) => s.id === before.stage_id)?.kind ?? "open";
-        if (currentKind !== wantKind) {
-          const target = stagesRef.current
-            .filter((s) => s.kind === wantKind)
-            .sort((a, b) => a.position - b.position)[0];
-          if (target) fullPatch.stage_id = target.id;
-        }
-      }
-
-      if (fullPatch.stage_id && fullPatch.stage_id !== before.stage_id) {
-        const stage = stagesRef.current.find((s) => s.id === fullPatch.stage_id);
+      const fullPatch: Partial<CrmOpportunity> = { ...patch };
+      if (patch.stage_id && patch.stage_id !== before.stage_id) {
+        const stage = stagesRef.current.find((s) => s.id === patch.stage_id);
         fullPatch.status = statusForKind(stage?.kind);
         if (patch.probability === undefined && stage) fullPatch.probability = stage.probability;
-        fullPatch.position = nextPositionIn(fullPatch.stage_id);
-        // The stage decides the forecast unless the caller set it explicitly.
-        if (stage) fullPatch = { ...forecastPatchForStage(before, stage.kind), ...fullPatch };
+        fullPatch.position = nextPositionIn(patch.stage_id);
       }
-
-      if (!forecastReadyRef.current) fullPatch = withoutForecastColumns(fullPatch);
 
       setOpportunities((prev) => prev.map((o) => (o.id === id ? { ...o, ...fullPatch } : o)));
       const { error } = await supabase
@@ -713,7 +652,6 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         stage_id: stageId,
         position,
         ...(stageChanged ? { status: statusForKind(stage.kind), probability: stage.probability } : {}),
-        ...(stageChanged && forecastReadyRef.current ? forecastPatchForStage(before, stage.kind) : {}),
       };
 
       setOpportunities((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)));
@@ -734,23 +672,6 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       const { error } = await supabase.from("crm_opportunities").delete().eq("id", id);
       if (error) throw friendlyError(error, "Could not delete the opportunity.");
       setOpportunities((prev) => prev.filter((o) => o.id !== id));
-      setTasks((prev) => prev.filter((t) => t.opportunity_id !== id));
-    },
-    [supabase]
-  );
-
-  /** Re-derives the forecast category for projects that were moved into a stage of `kind` in bulk. */
-  const syncForecastForStageKind = useCallback(
-    async (affected: CrmOpportunity[], kind: StageKind) => {
-      if (!forecastReadyRef.current) return;
-      const today = todayISO();
-      const updates = affected
-        .map((o) => ({ id: o.id, patch: forecastPatchForStage(o, kind, today) }))
-        .filter((u) => Object.keys(u.patch).length > 0);
-      if (updates.length === 0) return;
-      const byId = new Map(updates.map((u) => [u.id, u.patch]));
-      setOpportunities((prev) => prev.map((o) => (byId.has(o.id) ? { ...o, ...byId.get(o.id) } : o)));
-      await Promise.all(updates.map((u) => supabase.from("crm_opportunities").update(u.patch).eq("id", u.id)));
     },
     [supabase]
   );
@@ -802,13 +723,9 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
         const status = statusForKind(patch.kind);
         setOpportunities((prev) => prev.map((o) => (o.stage_id === id ? { ...o, status } : o)));
         await supabase.from("crm_opportunities").update({ status }).eq("stage_id", id);
-        await syncForecastForStageKind(
-          opportunitiesRef.current.filter((o) => o.stage_id === id),
-          patch.kind
-        );
       }
     },
-    [supabase, syncForecastForStageKind]
+    [supabase]
   );
 
   const deleteStage = useCallback<CrmContextValue["deleteStage"]>(
@@ -832,14 +749,13 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
               : o
           )
         );
-        await syncForecastForStageKind(affected, target.kind);
       }
 
       const { error } = await supabase.from("crm_stages").delete().eq("id", id);
       if (error) throw friendlyError(error, "Could not delete the stage.");
       setStages((prev) => prev.filter((s) => s.id !== id));
     },
-    [supabase, nextPositionIn, syncForecastForStageKind]
+    [supabase, nextPositionIn]
   );
 
   const reorderStages = useCallback<CrmContextValue["reorderStages"]>(
@@ -1089,7 +1005,6 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       loading,
       setupNeeded,
       loadError,
-      forecastReady,
       tasksReady,
       organizationId,
       userId,
@@ -1130,7 +1045,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
       deleteTask,
     }),
     [
-      loading, setupNeeded, loadError, forecastReady, tasksReady, tasks, organizationId, userId, members, stages, accounts, contacts, opportunities,
+      loading, setupNeeded, loadError, tasksReady, tasks, organizationId, userId, members, stages, accounts, contacts, opportunities,
       accountById, contactById, stageById, ownerName, load,
       createAccount, updateAccount, deleteAccount, createContact, updateContact, deleteContact,
       createOpportunity, updateOpportunity, moveOpportunity, deleteOpportunity, ensureOpportunityProject,

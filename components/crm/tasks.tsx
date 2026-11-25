@@ -30,7 +30,7 @@ import {
   taskBucket,
   type TaskBucket,
 } from "@/lib/crm/tasks";
-import { todayISO } from "@/lib/crm/forecast";
+import { todayISO } from "@/lib/crm/tasks";
 import type { CrmTask, TaskPriority } from "@/types/crm";
 
 const PRIORITIES: { value: TaskPriority; label: string }[] = [

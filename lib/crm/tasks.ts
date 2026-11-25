@@ -1,6 +1,26 @@
 import type { CrmTask } from "@/types/crm";
-import { daysFromToday, todayISO } from "@/lib/crm/forecast";
 import { formatDate } from "@/lib/crm/constants";
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function toISODate(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function parseISODate(value: string): Date {
+  const [y, m, d] = value.slice(0, 10).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function todayISO(): string {
+  return toISODate(new Date());
+}
+
+/** Days from today to `date` (negative when past). */
+export function daysFromToday(date: string, today: string = todayISO()): number {
+  const ms = parseISODate(date).getTime() - parseISODate(today).getTime();
+  return Math.round(ms / 86_400_000);
+}
 
 export type TaskBucket = "overdue" | "today" | "upcoming" | "no_date" | "done";
 
