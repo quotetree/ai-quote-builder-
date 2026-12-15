@@ -7,7 +7,7 @@ import {
   useMemo,
   useRef,
 } from "react";
-import type { JSX } from "react";
+import type { DragEvent, JSX } from "react";
 import type { PostgrestSingleResponse } from "@supabase/supabase-js";
 import {
   Upload,
@@ -15,6 +15,8 @@ import {
   Trash2,
   Download,
   FolderPlus,
+  FolderInput,
+  GripVertical,
   Loader2,
   X,
   MoreVertical,
@@ -231,6 +233,13 @@ interface DragItem {
   id: string;
   type: DriveItemType;
 }
+
+const driveTables = {
+  spreadsheet: "project_spreadsheets",
+  folder: "project_folders",
+  note: "project_notes",
+  file: "project_documents",
+} as const;
 
 interface TableHoverState {
   cell: HTMLTableCellElement;
@@ -548,7 +557,7 @@ const sanitizeFileName = (value: string | null | undefined, fallback: string) =>
 const NOTE_HIGHLIGHT_COLOR = "#fff3b0";
 
 export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: DrivePanelProps) {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(
@@ -592,7 +601,14 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
     quoteNumber: string;
     version: number;
   } | null>(null);
-  const [dragItem, setDragItem] = useState<DragItem | null>(null);
+  const dragItem = useRef<DragItem | null>(null);
+  // null is the Drive root; undefined means no active target.
+  const [dropTarget, setDropTarget] = useState<string | null | undefined>();
+  const [moveSheet, setMoveSheet] = useState<ProjectSpreadsheet | null>(null);
+  const moveDialog = useRef<HTMLDialogElement>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [moveRevision, setMoveRevision] = useState(0);
+  const folderRequest = useRef(0);
   const currentFolderId =
     folderStack.length > 0 ? folderStack[folderStack.length - 1].id : null;
   const noteEditorRef = useRef<HTMLDivElement | null>(null);
@@ -941,9 +957,12 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
 
   useEffect(() => {
     loadFolderContents(currentFolderId);
-    loadUserTemplates();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, currentFolderId]);
+  }, [projectId, currentFolderId, moveRevision]);
+
+  useEffect(() => {
+    if (moveSheet) moveDialog.current?.showModal();
+  }, [moveSheet]);
 
   const anyMenuOpen =
     !!menuOpenDocId || !!menuOpenFolderId || !!menuOpenNoteId || !!menuOpenSpreadsheetId || showNewMenu;
@@ -1089,7 +1108,12 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
     }
   }, [supabase]);
 
+  useEffect(() => {
+    void loadUserTemplates();
+  }, [projectId, loadUserTemplates]);
+
   async function loadFolderContents(folderId: string | null) {
+    const request = ++folderRequest.current;
     try {
       setLoading(true);
       const folderQuery = supabase
@@ -1136,6 +1160,7 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
         { data: sheetData, error: sheetError },
       ] = await Promise.all([folderQuery, docQuery, noteQuery, sheetQuery]);
 
+      if (request !== folderRequest.current) return;
       if (folderError) throw folderError;
       if (docError) throw docError;
       if (noteError) throw noteError;
@@ -1146,10 +1171,11 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
       setNotes(noteData || []);
       setSpreadsheets((sheetData as ProjectSpreadsheet[]) || []);
     } catch (error: any) {
+      if (request !== folderRequest.current) return;
       console.error(error);
       toast.error("Failed to load folder contents");
     } finally {
-      setLoading(false);
+      if (request === folderRequest.current) setLoading(false);
     }
   }
 
@@ -1173,12 +1199,8 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
       <button
         type="button"
         onClick={() => setFolderStack([])}
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault();
-          handleBreadcrumbDrop(null);
-        }}
-        className={`${!currentFolderId ? "text-gray-900 font-medium" : "hover:text-gray-800"}`}
+        {...dropProps(null, "Drive")}
+        className={`rounded px-1.5 py-1 -ml-1.5 ${dropTarget === null ? "bg-green-100 text-brand-green ring-2 ring-brand-green" : !currentFolderId ? "text-gray-900 font-medium" : "hover:text-gray-800"}`}
       >
         Drive
       </button>
@@ -1188,12 +1210,8 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
           <button
             type="button"
             onClick={() => setFolderStack(breadcrumb.slice(0, index + 1))}
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              handleBreadcrumbDrop(folder.id);
-            }}
-            className={`${index === breadcrumb.length - 1 ? "text-gray-900 font-medium" : "hover:text-gray-800"}`}
+            {...dropProps(folder.id, folder.name)}
+            className={`rounded px-1.5 py-1 ${dropTarget === folder.id ? "bg-green-100 text-brand-green ring-2 ring-brand-green" : index === breadcrumb.length - 1 ? "text-gray-900 font-medium" : "hover:text-gray-800"}`}
           >
             {folder.name}
           </button>
@@ -1211,95 +1229,94 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
     let cursor: string | null = targetFolderId;
     while (cursor) {
       if (cursor === folderId) return false;
-      const { data }: PostgrestSingleResponse<{
+      const { data, error }: PostgrestSingleResponse<{
         parent_folder_id: string | null;
       } | null> = await supabase
         .from("project_folders")
         .select("parent_folder_id")
+        .eq("project_id", projectId)
         .eq("id", cursor)
         .maybeSingle<{ parent_folder_id: string | null }>();
+      if (error || !data) throw new Error("Could not verify the destination folder.");
       cursor = data?.parent_folder_id ?? null;
     }
     return true;
   }
 
-  async function handleDropOnFolder(target: ProjectFolder) {
-    if (!dragItem) return;
-    try {
-      if (dragItem.type === "file") {
-        await supabase
-          .from("project_documents")
-          .update({ folder_id: target.id })
-          .eq("id", dragItem.id);
-      } else if (dragItem.type === "note") {
-        await supabase
-          .from("project_notes")
-          .update({ folder_id: target.id })
-          .eq("id", dragItem.id);
-      } else if (dragItem.type === "spreadsheet") {
-        await supabase
-          .from("project_spreadsheets")
-          .update({ folder_id: target.id })
-          .eq("id", dragItem.id);
-      } else if (dragItem.type === "folder") {
-        const allowed = await ensureFolderMoveAllowed(dragItem.id, target.id);
-        if (!allowed) {
-          toast.error("Cannot move a folder inside itself");
-          return;
-        }
-        await supabase
-          .from("project_folders")
-          .update({ parent_folder_id: target.id })
-          .eq("id", dragItem.id);
-      }
-      await loadFolderContents(currentFolderId);
-    } catch (error: any) {
-      toast.error(error.message || "Failed to move item");
-    } finally {
-      setDragItem(null);
-    }
+  function clearDrag() {
+    dragItem.current = null;
+    setDropTarget(undefined);
   }
 
-  function handleBreadcrumbDrop(targetFolderId: string | null) {
-    if (!dragItem) return;
-    const run = async () => {
-      try {
-        if (dragItem.type === "file") {
-          await supabase
-            .from("project_documents")
-            .update({ folder_id: targetFolderId })
-            .eq("id", dragItem.id);
-        } else if (dragItem.type === "note") {
-          await supabase
-            .from("project_notes")
-            .update({ folder_id: targetFolderId })
-            .eq("id", dragItem.id);
-        } else if (dragItem.type === "spreadsheet") {
-          await supabase
-            .from("project_spreadsheets")
-            .update({ folder_id: targetFolderId })
-            .eq("id", dragItem.id);
-        } else if (dragItem.type === "folder") {
-          if (targetFolderId) {
-            const allowed = await ensureFolderMoveAllowed(dragItem.id, targetFolderId);
-            if (!allowed) {
-              toast.error("Cannot move a folder inside itself");
-              return;
-            }
-          }
-          await supabase
-            .from("project_folders")
-            .update({ parent_folder_id: targetFolderId })
-            .eq("id", dragItem.id);
+  function dragProps(item: DragItem) {
+    return {
+      draggable: !movingId,
+      onDragStart(event: DragEvent) {
+        if (movingId || (event.target as Element).closest("button")) {
+          event.preventDefault();
+          return;
         }
-        await loadFolderContents(currentFolderId);
-      } catch (error: any) {
-        toast.error(error.message || "Failed to move item");
-      } finally {
-        setDragItem(null);
-      }
+        // Start a native move even in browsers that require a non-empty drag payload.
+        event.dataTransfer.setData("application/x-quotetree-drive-item", item.id);
+        event.dataTransfer.effectAllowed = "move";
+        dragItem.current = item;
+      },
+      onDragEnd: clearDrag,
     };
-    run();
+  }
+
+  function dropProps(folderId: string | null, name: string) {
+    function accepts(item: DragItem | null): item is DragItem {
+      return !!item && folderId !== currentFolderId && !(item.type === "folder" && item.id === folderId);
+    }
+    return {
+      onDragOver(event: DragEvent) {
+        if (!accepts(dragItem.current)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        setDropTarget(folderId);
+      },
+      onDragLeave(event: DragEvent) {
+        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+        setDropTarget((prev) => prev === folderId ? undefined : prev);
+      },
+      onDrop(event: DragEvent) {
+        const item = dragItem.current;
+        if (!accepts(item)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        clearDrag();
+        void moveDriveItem(item, folderId, name);
+      },
+    };
+  }
+
+  async function moveDriveItem(item: DragItem, folderId: string | null, name: string) {
+    if (movingId || folderId === currentFolderId) return;
+    setMovingId(item.id);
+    try {
+      if (item.type === "folder" && folderId && !(await ensureFolderMoveAllowed(item.id, folderId))) {
+        toast.error("Cannot move a folder inside itself");
+        return;
+      }
+      const column = item.type === "folder" ? "parent_folder_id" : "folder_id";
+      const update = supabase.from(driveTables[item.type])
+        .update({ [column]: folderId })
+        .eq("id", item.id)
+        .eq("project_id", projectId);
+      // Don't overwrite a move that another user made while this Drive was open.
+      const source = currentFolderId ? update.eq(column, currentFolderId) : update.is(column, null);
+      const { data, error } = await source.select("id").maybeSingle();
+      if (error || !data) throw new Error("Could not move this item. Refresh Drive and try again.");
+      setMoveSheet(null);
+      toast.success(`Moved to ${name}`);
+      // Refresh whichever folder is visible when the write finishes.
+      setMoveRevision((value) => value + 1);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to move item");
+    } finally {
+      setMovingId(null);
+    }
   }
 
   async function createFolder() {
@@ -2239,9 +2256,7 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
   const renderNoteCard = (note: ProjectNote) => (
     <div
       key={`note-${note.id}`}
-      draggable
-      onDragStart={() => setDragItem({ id: note.id, type: "note" })}
-      onDragEnd={() => setDragItem(null)}
+      {...dragProps({ id: note.id, type: "note" })}
       onClick={() => openNote(note)}
       onDoubleClick={() => openNote(note)}
       className="relative bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 hover:shadow-2xl transition-all cursor-pointer group"
@@ -2325,12 +2340,11 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
   const renderSpreadsheetCard = (sheet: ProjectSpreadsheet) => (
     <div
       key={`sheet-${sheet.id}`}
-      draggable
-      onDragStart={() => setDragItem({ id: sheet.id, type: "spreadsheet" })}
-      onDragEnd={() => setDragItem(null)}
-      onClick={() => setActiveSpreadsheetId(sheet.id)}
-      onDoubleClick={() => setActiveSpreadsheetId(sheet.id)}
-      className="relative bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 hover:shadow-2xl transition-all cursor-pointer group"
+      {...dragProps({ id: sheet.id, type: "spreadsheet" })}
+      onClick={() => { if (!movingId) setActiveSpreadsheetId(sheet.id); }}
+      className={`relative select-none bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 hover:shadow-2xl transition-all group ${
+        movingId === sheet.id ? "opacity-50 pointer-events-none" : "cursor-grab active:cursor-grabbing"
+      }`}
     >
       <div className="flex items-start justify-between mb-4 gap-3">
         <div className="flex items-center gap-3">
@@ -2347,8 +2361,7 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity text-right">
-          <span className="text-xs text-green-600 dark:text-green-400">Click to open</span>
+        <div className="opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
           <button
             type="button"
             aria-label="Spreadsheet actions"
@@ -2365,11 +2378,16 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
           </button>
         </div>
       </div>
-      <p className="text-sm text-gray-500 dark:text-gray-400">
-        {sheet.sections.length === 0
-          ? "No sections yet"
-          : `${sheet.sections.length} section${sheet.sections.length !== 1 ? "s" : ""}`}
-      </p>
+      <div className="flex items-center justify-between gap-2 text-sm text-gray-500 dark:text-gray-400">
+        <span>
+          {sheet.sections.length === 0
+            ? "No sections yet"
+            : `${sheet.sections.length} section${sheet.sections.length !== 1 ? "s" : ""}`}
+        </span>
+        <span className="hidden md:flex items-center gap-1 text-xs opacity-0 group-hover:opacity-100 transition-opacity">
+          <GripVertical size={14} /> Drag to move
+        </span>
+      </div>
       {menuOpenSpreadsheetId === sheet.id && (
         <div className="absolute top-3 right-3 z-30 bg-white dark:bg-gray-900 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700 w-44 py-2">
           <button
@@ -2382,6 +2400,18 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
           >
             <Pencil size={16} />
             Rename
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuOpenSpreadsheetId(null);
+              setMoveSheet(sheet);
+            }}
+            className="w-full px-4 py-2 text-left text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2"
+          >
+            <FolderInput size={16} />
+            Move to folder
           </button>
           <button
             type="button"
@@ -2415,16 +2445,14 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
   const renderFolderCard = (folder: ProjectFolder) => (
     <div
       key={`folder-${folder.id}`}
-      draggable
-      onDragStart={() => setDragItem({ id: folder.id, type: "folder" })}
-      onDragEnd={() => setDragItem(null)}
+      {...dragProps({ id: folder.id, type: "folder" })}
+      {...dropProps(folder.id, folder.name)}
       onDoubleClick={() => enterFolder(folder)}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        event.preventDefault();
-        handleDropOnFolder(folder);
-      }}
-      className="relative bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 hover:shadow-2xl transition-all cursor-pointer"
+      className={`relative select-none rounded-2xl border p-5 transition-colors cursor-pointer ${
+        dropTarget === folder.id
+          ? "bg-green-50 dark:bg-green-950 border-brand-green ring-2 ring-brand-green"
+          : "bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 hover:shadow-2xl"
+      }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -2436,7 +2464,7 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
               {folder.name}
             </p>
             <p className="text-xs text-gray-500">
-              Updated {new Date(folder.updated_at).toLocaleDateString()}
+              {dropTarget === folder.id ? "Drop to move here" : `Updated ${new Date(folder.updated_at).toLocaleDateString()}`}
             </p>
           </div>
         </div>
@@ -2505,9 +2533,7 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
         key={`file-${doc.id}`}
         role="button"
         tabIndex={0}
-        draggable
-        onDragStart={() => setDragItem({ id: doc.id, type: "file" })}
-        onDragEnd={() => setDragItem(null)}
+        {...dragProps({ id: doc.id, type: "file" })}
         onClick={() => handlePreview(doc)}
         className="relative bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-5 hover:shadow-2xl transition-all cursor-pointer group"
       >
@@ -2611,6 +2637,8 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
       items.push({ type: "note", record: note, timestamp });
     });
     spreadsheets.forEach((sheet) => {
+      // The quote log can open a sheet from another folder in the editor.
+      if (sheet.folder_id !== currentFolderId) return;
       const timestamp = sheet.updated_at ? new Date(sheet.updated_at).getTime() : Date.now();
       items.push({ type: "spreadsheet", record: sheet, timestamp });
     });
@@ -2619,7 +2647,7 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
       items.push({ type: "file", record: doc, timestamp });
     });
     return items.sort((a, b) => b.timestamp - a.timestamp);
-  }, [folders, notes, spreadsheets, documents]);
+  }, [folders, notes, spreadsheets, documents, currentFolderId]);
 
   const renderDriveCard = (item: DriveItem) => {
     if (item.type === "folder") return renderFolderCard(item.record);
@@ -2858,6 +2886,43 @@ export default function DrivePanel({ projectId, onActiveSpreadsheetChange }: Dri
           {driveItems.map((item) => renderDriveCard(item))}
         </div>
       ))}
+
+      {moveSheet && (
+        <dialog
+          ref={moveDialog}
+          aria-labelledby="move-sheet-title"
+          onCancel={() => setMoveSheet(null)}
+          className="w-[calc(100%-2rem)] max-w-sm rounded-xl bg-white dark:bg-gray-900 p-5 text-gray-900 dark:text-gray-100 shadow-xl backdrop:bg-black/40"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h3 id="move-sheet-title" className="text-base font-semibold">Move to folder</h3>
+            <button type="button" aria-label="Close" onClick={() => setMoveSheet(null)} className="p-2">
+              <X size={16} />
+            </button>
+          </div>
+          <p className="mb-3 truncate text-sm text-gray-500">{moveSheet.title}</p>
+          <div className="max-h-[50vh] overflow-y-auto">
+            {!currentFolderId && !folders.length && (
+              <p className="text-sm text-gray-500">Create a folder using New → New Folder first.</p>
+            )}
+            {[
+              ...(currentFolderId ? [{ id: null, name: "Drive" }, ...folderStack.slice(0, -1)] : []),
+              ...folders,
+            ].map(({ id, name }) => (
+              <button
+                type="button"
+                key={id ?? "root"}
+                disabled={!!movingId}
+                onClick={() => void moveDriveItem({ id: moveSheet.id, type: "spreadsheet" }, id, name)}
+                className="flex w-full items-center gap-2 rounded-md px-3 py-3 text-left text-sm hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50"
+              >
+                <Folder size={16} className="shrink-0 text-green-600" />
+                <span className="truncate">{name}</span>
+              </button>
+            ))}
+          </div>
+        </dialog>
+      )}
 
       {previewState.doc && (
         <div
