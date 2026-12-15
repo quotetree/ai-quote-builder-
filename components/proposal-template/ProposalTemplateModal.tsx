@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useProposalTemplate } from "@/hooks/useProposalTemplate";
+import { downloadProposal } from "@/lib/proposal/downloadProposal";
 import { ElementType, ProposalRecipient, ProposalSignatureStatus, TemplatePage, QUOTE_PLACEHOLDER_ID } from "./proposalTemplateTypes";
 import ProposalPage, { PAGE_HEIGHT } from "./ProposalPage";
 import ProposalEditorToolbar from "./ProposalEditorToolbar";
@@ -128,7 +129,6 @@ function proposalHasContent(pages: TemplatePage[]): boolean {
 function cloneProposalPagesForQuote(
   pages: TemplatePage[],
   sourceQuoteId: string,
-  targetQuoteId: string,
   targetQuoteName: string,
   targetQuoteNumber: string
 ): TemplatePage[] {
@@ -141,7 +141,8 @@ function cloneProposalPagesForQuote(
       elements: page.elements.map((el) => ({ ...el, id: crypto.randomUUID() })),
       ...(remapQuote
         ? {
-            quoteId: targetQuoteId,
+            // The old quote's background must be rendered again for the new quote.
+            quoteId: QUOTE_PLACEHOLDER_ID,
             quoteName: targetQuoteName,
             quoteNumber: targetQuoteNumber,
           }
@@ -166,6 +167,12 @@ interface ProposalTemplateModalProps {
   quoteName?: string;
   /** When provided, quotes from this project are loaded for the quote element picker. */
   projectId?: string;
+  quoteNumber?: string;
+  initialPreview?: boolean;
+  /** A first project draft is a copy, never the editable organization template. */
+  startFromTemplate?: boolean;
+  draftKey?: string;
+  onCreated?: (proposalId: string) => void;
   /** Inline proposal builder: reports autosave state for the header "Saving…" / "Saved" label. */
   onAutoSaveStatusChange?: (status: ProposalAutoSaveStatus) => void;
 }
@@ -179,12 +186,23 @@ export default function ProposalTemplateModal({
   quoteId,
   quoteName,
   projectId,
+  quoteNumber,
+  initialPreview,
+  startFromTemplate,
+  draftKey,
+  onCreated,
   onAutoSaveStatusChange,
 }: ProposalTemplateModalProps) {
   const supabase = useMemo(() => createClient(), []);
-  const { organizationId } = useOrganizationRole();
+  const { organizationId, loading: organizationLoading } = useOrganizationRole();
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("editor");
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialPreview ? "view" : "editor");
+  // The parent updates its count on the first insert. Don't reload over the open editor.
+  const [firstDraft] = useState(!!startFromTemplate);
+  const draftEdited = useRef(false);
+  const createdCallback = useRef(onCreated);
+  createdCallback.current = onCreated;
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [insertAfterId, setInsertAfterId] = useState<string | null>(null);
   // Standard fields (Client.Name, Client.Company, Sender.Name, Sender.Company,
@@ -212,8 +230,9 @@ export default function ProposalTemplateModal({
   const [overflowedElementIds, setOverflowedElementIds] = useState<Set<string>>(new Set());
 
   const [loading, setLoading] = useState(false);
-  const [initializing, setInitializing] = useState(false);
+  const [initializing, setInitializing] = useState(true);
   const [templateId, setTemplateId] = useState<string | null>(null);
+  const isProjectDraft = firstDraft && !templateId;
   const [downloadingPDF, setDownloadingPDF] = useState(false);
 
   // E-signature recipients
@@ -453,6 +472,7 @@ export default function ProposalTemplateModal({
 
     const load = async () => {
       setInitializing(true);
+      setLoadFailed(false);
       setTemplateId(null);
       setShowProposalGenerator(false);
       pagesLoadedRef.current = false;
@@ -463,7 +483,29 @@ export default function ProposalTemplateModal({
       setProposalSaving(false);
       let deferAutosave = false;
       try {
-        if (quoteId) {
+        if (firstDraft) {
+          // Delay insert and any metered quote PDF rendering until the first Save.
+          deferAutosave = true;
+          const { data, error } = await supabase.from("proposal_templates")
+            .select("pages").eq("organization_id", organizationId).maybeSingle();
+          if (error) throw error;
+          if (!mounted) return;
+          let seed: TemplatePage[] = Array.isArray(data?.pages) ? data.pages : [];
+          if (draftKey) {
+            try {
+              const local = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
+              if (Array.isArray(local?.pages)) {
+                seed = local.pages;
+                draftEdited.current = true;
+              }
+              if (Array.isArray(local?.recipients)) setRecipients(local.recipients);
+            } catch { /* Storage is optional. */ }
+          }
+          resetPages(seed);
+          recipientsLoadedRef.current = true;
+          pagesLoadedRef.current = true;
+          setProposalSaved(false);
+        } else if (quoteId) {
           // ── Quote-specific proposal ──
           const { data, error } = await supabase
             .from("quote_proposals")
@@ -485,26 +527,6 @@ export default function ProposalTemplateModal({
             setRecipients(parsedRecipients);
             // Mark as loaded so the auto-save effect doesn't fire for this initial set
             recipientsLoadedRef.current = true;
-
-            // Empty row (e.g. created before pages were persisted) — re-show generator
-            if (!proposalHasContent(parsed)) {
-              const { data: q } = await supabase
-                .from("quotes")
-                .select("quote_number, quote_name, projects(project_name)")
-                .eq("id", quoteId)
-                .single();
-              if (q) {
-                const proj = q.projects as { project_name?: string } | null;
-                setCurrentQuoteMeta({
-                  quote_number: q.quote_number ?? "",
-                  quote_name: q.quote_name ?? "",
-                  project_name: proj?.project_name ?? "",
-                });
-              }
-              deferAutosave = true;
-              setShowProposalGenerator(true);
-              return;
-            }
 
             pagesLoadedRef.current = true;
 
@@ -531,7 +553,7 @@ export default function ProposalTemplateModal({
                 console.warn("[load] Placeholder replacement failed:", err);
                 if (parsed.length > 0 && mounted) resetPages(parsed);
               }
-            } else if (parsed.length > 0) {
+            } else {
               resetPages(parsed);
             }
 
@@ -598,6 +620,7 @@ export default function ProposalTemplateModal({
         }
       } catch (err: any) {
         console.warn("Could not load proposal:", err?.message ?? err);
+        if (mounted) setLoadFailed(true);
       } finally {
         if (mounted) {
           setInitializing(false);
@@ -612,7 +635,21 @@ export default function ProposalTemplateModal({
 
     load();
     return () => { mounted = false; };
-  }, [isOpen, organizationId, quoteId, supabase, resetPages]);
+  }, [isOpen, organizationId, quoteId, supabase, resetPages, firstDraft, draftKey]);
+
+  // A project can exist before its first quote. Keep the draft through a trip
+  // to Drive and through quote selection, without modifying proposal_templates.
+  useEffect(() => {
+    if (!draftKey || !isProjectDraft || initializing || loadFailed || !pagesLoadedRef.current) return;
+    // Simply viewing the template must not pin an old copy if Personalization changes.
+    if (canUndo || recipients.length) draftEdited.current = true;
+    if (!draftEdited.current) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({ pages, recipients }));
+    } catch {
+      toast.error("Draft storage is unavailable. Save before leaving.", { id: "proposal-storage" });
+    }
+  }, [draftKey, isProjectDraft, initializing, loadFailed, pages, recipients, canUndo]);
 
   const persistQuoteProposal = useCallback(
     async (
@@ -643,7 +680,13 @@ export default function ProposalTemplateModal({
             .select("id")
             .single();
           if (error) throw error;
-          if (data) setTemplateId(data.id);
+          if (data) {
+            setTemplateId(data.id);
+            if (draftKey) {
+              try { sessionStorage.removeItem(draftKey); } catch { /* Storage is optional. */ }
+            }
+            createdCallback.current?.(data.id);
+          }
         }
         pagesLoadedRef.current = true;
         return true;
@@ -652,18 +695,19 @@ export default function ProposalTemplateModal({
         return false;
       }
     },
-    [quoteId, organizationId, templateId, supabase]
+    [quoteId, organizationId, templateId, supabase, draftKey]
   );
 
   const applyOrgTemplateSeed = useCallback(async () => {
     if (!quoteId || !organizationId) return;
     setInitializing(true);
     try {
-      const { data: orgTpl } = await supabase
+      const { data: orgTpl, error } = await supabase
         .from("proposal_templates")
         .select("pages")
         .eq("organization_id", organizationId)
         .maybeSingle();
+      if (error) throw error;
       const seedPages: TemplatePage[] = Array.isArray(orgTpl?.pages) ? orgTpl!.pages : [];
 
       const { data: q } = await supabase
@@ -672,9 +716,10 @@ export default function ProposalTemplateModal({
         .eq("id", quoteId)
         .single();
 
+      if (!q) throw new Error("Quote not found");
       const seedHasPlaceholders = seedPages.some((p) => p.quoteId === QUOTE_PLACEHOLDER_ID);
       let finalPages: TemplatePage[] = seedPages;
-      if (seedHasPlaceholders && q) {
+      if (seedHasPlaceholders) {
         const { urls, heights } = await uploadQuotePNGs(quoteId, organizationId, supabase);
         finalPages = replacePlaceholdersInPages(
           seedPages,
@@ -693,6 +738,7 @@ export default function ProposalTemplateModal({
 
       const saved = await persistQuoteProposal(finalPages, []);
       if (!saved) {
+        setProposalSaved(false);
         toast.error("Proposal loaded but could not be saved. Use Save before leaving.");
       } else {
         autosaveReadyRef.current = true;
@@ -736,7 +782,6 @@ export default function ProposalTemplateModal({
           cloneProposalPagesForQuote(
             sourcePages,
             sourceQuoteId,
-            quoteId,
             targetQ.quote_name ?? "",
             targetQ.quote_number ?? ""
           )
@@ -762,7 +807,9 @@ export default function ProposalTemplateModal({
 
         const saved = await persistQuoteProposal(cloned, []);
         if (!saved) {
+          setProposalSaved(false);
           toast.error("Proposal copied but could not be saved. Use Save before leaving.");
+          return;
         } else {
           autosaveReadyRef.current = true;
           pristineSnapshotRef.current = JSON.stringify({ pages: cloned, recipients: [] });
@@ -961,7 +1008,7 @@ export default function ProposalTemplateModal({
   // Only for quote-specific proposals. Reads with select("*") so this still works
   // (returning no values) if the client-details migration hasn't been applied yet.
   useEffect(() => {
-    if (!isOpen || !quoteId) {
+    if (!isOpen || (!quoteId && !projectId)) {
       setProjectFieldValues({});
       return;
     }
@@ -969,7 +1016,7 @@ export default function ProposalTemplateModal({
     (async () => {
       try {
         let resolvedProjectId = projectId;
-        if (!resolvedProjectId) {
+        if (!resolvedProjectId && quoteId) {
           const { data: q } = await supabase
             .from("quotes")
             .select("project_id")
@@ -1001,7 +1048,7 @@ export default function ProposalTemplateModal({
   useEffect(() => {
     const documentLocked =
       signatureStatus === "sent" || signatureStatus === "viewed" || signatureStatus === "completed";
-    if (!quoteId || initializing || showProposalGenerator || documentLocked) return;
+    if ((!quoteId && !projectId) || initializing || showProposalGenerator || documentLocked || activeTab === "view") return;
     if (Object.keys(projectFieldValues).length === 0) return;
 
     const targets: Record<string, string> = {};
@@ -1017,15 +1064,21 @@ export default function ProposalTemplateModal({
       }
     }
     if (Object.keys(targets).length > 0) fillCustomVarElements(targets);
-  }, [pages, projectFieldValues, quoteId, initializing, showProposalGenerator, signatureStatus, fillCustomVarElements]);
+  }, [pages, projectFieldValues, quoteId, projectId, initializing, showProposalGenerator, signatureStatus, fillCustomVarElements, activeTab]);
+
+  // Flush pending edits when switching to another project section before the debounce fires.
+  const pendingSave = useRef<(() => Promise<void>) | null>(null);
+  useEffect(() => () => { void pendingSave.current?.(); }, []);
 
   // Auto-save proposal (pages + recipients) whenever content changes
   useEffect(() => {
-    if (!quoteId || !organizationId) return;
+    pendingSave.current = null;
+    if (!quoteId || !organizationId || initializing || loadFailed || isProjectDraft) return;
+    if (signatureStatus === "sent" || signatureStatus === "viewed" || signatureStatus === "completed") return;
     if (!autosaveReadyRef.current) return;
     if (!pagesLoadedRef.current) return;
     if (!recipientsLoadedRef.current) return;
-    if (!proposalHasContent(pages)) return;
+    if (!templateId) return;
 
     const snapshot = JSON.stringify({ pages, recipients });
     if (pristineSnapshotRef.current !== null && snapshot === pristineSnapshotRef.current) {
@@ -1036,21 +1089,26 @@ export default function ProposalTemplateModal({
     setProposalSaved(false);
     setProposalSaving(true);
 
-    const timer = setTimeout(async () => {
+    let stale = false;
+    const save = async () => {
+      pendingSave.current = null;
       const ok = await persistQuoteProposal(pages, recipients);
+      if (stale) return;
       setProposalSaving(false);
       if (ok) {
         setProposalSaved(true);
       }
-    }, PROPOSAL_AUTOSAVE_DELAY_MS);
+    };
+    pendingSave.current = save;
+    const timer = setTimeout(save, PROPOSAL_AUTOSAVE_DELAY_MS);
 
-    return () => clearTimeout(timer);
-  }, [pages, recipients, quoteId, organizationId, persistQuoteProposal]);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [pages, recipients, quoteId, organizationId, persistQuoteProposal, initializing, loadFailed, isProjectDraft, signatureStatus, templateId]);
 
   useEffect(() => {
     if (!quoteId || !onAutoSaveStatusChange) return;
-    onAutoSaveStatusChange({ saving: proposalSaving, saved: proposalSaved });
-  }, [quoteId, proposalSaving, proposalSaved, onAutoSaveStatusChange]);
+    onAutoSaveStatusChange({ saving: proposalSaving || loading, saved: proposalSaved });
+  }, [quoteId, proposalSaving, proposalSaved, loading, onAutoSaveStatusChange]);
 
   // Close send dropdown on outside click
   useEffect(() => {
@@ -1116,6 +1174,10 @@ export default function ProposalTemplateModal({
   }, [isOpen, quoteId, signatureStatus, refreshSignatureStatus]);
 
   const handleSave = async () => {
+    if (inline && !quoteId) {
+      toast.error("Create a quote in Drive to save this proposal.");
+      return;
+    }
     if (!organizationId) {
       toast.error("No organization found.");
       return;
@@ -1123,10 +1185,16 @@ export default function ProposalTemplateModal({
     setLoading(true);
     try {
       if (quoteId) {
-        const ok = await persistQuoteProposal(pages, recipients);
+        let finalPages = pages;
+        if (isProjectDraft && pages.some((page) => page.quoteId === QUOTE_PLACEHOLDER_ID)) {
+          const { urls, heights } = await uploadQuotePNGs(quoteId, organizationId, supabase);
+          finalPages = replacePlaceholdersInPages(pages, urls, heights, quoteId, quoteName ?? "", quoteNumber ?? "");
+        }
+        const ok = await persistQuoteProposal(finalPages, recipients);
         if (!ok) throw new Error("Failed to save proposal");
+        if (finalPages !== pages) resetPages(finalPages);
         autosaveReadyRef.current = true;
-        pristineSnapshotRef.current = JSON.stringify({ pages, recipients });
+        pristineSnapshotRef.current = JSON.stringify({ pages: finalPages, recipients });
         setProposalSaved(true);
         setProposalSaving(false);
         toast.success("Proposal saved!");
@@ -1173,90 +1241,14 @@ export default function ProposalTemplateModal({
   };
 
   const handleDownloadPDF = async () => {
-    // When the document is completed and Firma has a signed PDF, download that
-    // instead of regenerating the unsigned proposal.
-    if (signatureStatus === "completed" && quoteId) {
-      setDownloadingPDF(true);
-      const toastId = toast.loading("Downloading signed PDF…");
-      try {
-        const res = await fetch(`/api/firma/download-signed?quoteId=${quoteId}`);
-        if (!res.ok) {
-          let msg = `Download failed (${res.status})`;
-          try { const j = await res.json(); if (j?.error) msg = j.error; } catch { /* no-op */ }
-          throw new Error(msg);
-        }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        const safeName = quoteName
-          ? quoteName.replace(/[^a-z0-9\-_ ]/gi, "").trim() || "proposal"
-          : "proposal";
-        a.download = `${safeName}_signed.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-        toast.success("Signed PDF downloaded!", { id: toastId });
-      } catch (err: any) {
-        console.error("[PDF] Signed PDF download failed:", err);
-        toast.error(err?.message ?? "Failed to download signed PDF", { id: toastId });
-      } finally {
-        setDownloadingPDF(false);
-      }
-      return;
-    }
-
-    if (pages.length === 0) { toast.error("No pages to export."); return; }
-    if (!quoteId) {
-      toast.error("Save this proposal to a quote before downloading.");
-      return;
-    }
-
+    if (!quoteId || isProjectDraft) return;
     setDownloadingPDF(true);
-    const toastId = toast.loading("Generating proposal PDF…");
-
     try {
-      const saved = await doSilentSave();
-      if (!saved) {
-        throw new Error("Could not save proposal before export. Add content and try again.");
+      if (!isDocumentLocked && !proposalSaved && !(await doSilentSave())) {
+        toast.error("Could not save proposal before export. Add content and try again.");
+        return;
       }
-
-      const response = await fetch("/api/generate-proposal-pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quoteId, quoteName: quoteName ?? "proposal" }),
-      });
-
-      if (!response.ok) {
-        let msg = "Failed to generate proposal PDF";
-        try {
-          const j = await response.json();
-          if (j?.error) msg = j.error;
-        } catch {
-          /* ignore */
-        }
-        if (response.status === 403) {
-          msg = "No proposal yet. Save the proposal first.";
-        }
-        throw new Error(msg);
-      }
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const safeName = (quoteName ?? "proposal").replace(/[^\w\-. ]/g, "").trim() || "proposal";
-      a.download = `${safeName}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      toast.success("Proposal PDF downloaded", { id: toastId });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to download proposal PDF";
-      console.error("[PDF] Generation failed:", err);
-      toast.error(msg, { id: toastId });
+      await downloadProposal(quoteId, quoteName ?? "proposal", signatureStatus === "completed");
     } finally {
       setDownloadingPDF(false);
     }
@@ -1399,7 +1391,7 @@ export default function ProposalTemplateModal({
 
   /** Called when user clicks "Quote page" in a page separator.
    *  - Template mode (no quoteId prop): inserts a mock placeholder immediately.
-   *  - Quote-log mode (quoteId prop set): opens the quote picker. */
+   *  - Project proposal with a linked quote: opens the quote picker. */
   const handleRequestAddQuotePage = (atIndex: number) => {
     if (!quoteId) {
       // Template builder — insert placeholder with mock PDF, no picker needed
@@ -1411,7 +1403,7 @@ export default function ProposalTemplateModal({
         mock: true,
       });
     } else {
-      // Quote-log mode — show picker
+      // Linked proposal — show picker
       setAddQuotePageAtIndex(atIndex);
       setAddQuotePageSearch("");
     }
@@ -1567,9 +1559,12 @@ export default function ProposalTemplateModal({
   };
 
   if (!isOpen) return null;
+  if (inline && (loadFailed || (!organizationLoading && !organizationId))) {
+    return <div className="p-8 text-sm text-gray-600" role="alert">Could not load the proposal. <button onClick={() => window.location.reload()} className="underline">Retry</button></div>;
+  }
 
   const headerLabel = quoteId ? "Quote Proposal" : "Proposal Template";
-  const saveLabel = uploading ? "Uploading…" : loading ? "Saving…" : quoteId ? "Save Proposal" : "Save Template";
+  const saveLabel = uploading ? "Uploading…" : loading ? "Saving…" : inline || quoteId ? "Save Proposal" : "Save Template";
 
   // Document is locked while a signing request is active (sent, viewed, or completed).
   // Edit document must be confirmed to break the lock.
@@ -1595,8 +1590,8 @@ export default function ProposalTemplateModal({
       : "bg-white sm:rounded-xl shadow-2xl flex flex-col w-full max-w-6xl h-[100dvh] sm:h-[92vh] overflow-hidden"
     }>
         {/* Tab bar */}
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 bg-white flex-shrink-0">
-          <div className="flex items-center gap-1 py-1">
+        <div className="flex flex-wrap items-center justify-between border-b border-gray-200 px-2 sm:px-4 bg-white flex-shrink-0">
+          <div className="flex items-center gap-1 py-1 max-w-full overflow-x-auto whitespace-nowrap">
             <button
               onClick={() => setActiveTab("editor")}
               className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t transition-colors ${
@@ -1641,7 +1636,7 @@ export default function ProposalTemplateModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {inline ? (
+            {inline && (isProjectDraft || initializing || !quoteId) ? null : inline ? (
               <div className="relative flex items-center gap-2" ref={sendDropdownRef}>
                 {/* Signature status badge */}
                 {signatureStatus && (
@@ -1755,7 +1750,10 @@ export default function ProposalTemplateModal({
                         <button
                           onClick={() => {
                             setSendDropdownOpen(false);
-                            doSilentSave().then(() => setShareLinkOpen(true));
+                            doSilentSave().then((ok) => {
+                              if (ok) setShareLinkOpen(true);
+                              else toast.error("Save the proposal before sharing.");
+                            });
                           }}
                           className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                         >
@@ -1867,7 +1865,7 @@ export default function ProposalTemplateModal({
                 pages={pages}
                 activePageIndex={activePageIndex}
                 selectedElementId={selectedElementId}
-                isReadOnly={isDocumentLocked || activeTab === "view"}
+                isReadOnly={isDocumentLocked || activeTab === "view" || (isProjectDraft && loading)}
                 overflowedElementIds={overflowedElementIds}
                 onAddToNextPage={handleAddToNextPage}
                 onSelectElement={setSelectedElementId}
@@ -2104,7 +2102,7 @@ export default function ProposalTemplateModal({
             onUseOrgTemplate={() => void applyOrgTemplateSeed()}
             onSelectProposal={(id) => void applyFromExistingProposal(id)}
             onClose={() => {
-              if (pages.length === 0 && !templateId) {
+              if (!templateId) {
                 onClose();
               } else {
                 setShowProposalGenerator(false);
@@ -2186,7 +2184,7 @@ export default function ProposalTemplateModal({
 
           <button
             onClick={handleSave}
-            disabled={loading || uploading || isDocumentLocked}
+            disabled={initializing || loadFailed || loading || uploading || isDocumentLocked || (inline && !quoteId)}
             className="flex items-center gap-2 px-5 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
             <Save size={15} />

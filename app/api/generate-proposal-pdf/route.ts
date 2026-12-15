@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
   const pages: TemplatePage[] = Array.isArray(proposal.pages) ? proposal.pages : [];
   if (pages.length === 0) {
     return NextResponse.json(
-      { error: "No proposal pages to export. Open Edit Proposal and save first." },
+      { error: "No proposal pages to export. Open Proposal under the project and save first." },
       { status: 422 }
     );
   }

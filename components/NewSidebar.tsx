@@ -7,6 +7,10 @@ import {
   Search, 
   BookOpen, 
   FolderPlus,
+  Folder,
+  FolderOpen,
+  FolderClosed,
+  FileText,
   LogOut,
   ChevronRight,
   Lock,
@@ -95,6 +99,7 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [familyFilter, setFamilyFilter] = useState<string>("all");
   const [projectSort, setProjectSort] = useState<"recent" | "name">("recent");
+  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [priceBookOpen, setPriceBookOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [personalizationOpen, setPersonalizationOpen] = useState(false);
@@ -114,6 +119,11 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
   const { canViewBilling, canViewMembers, canViewPersonalization, canManageMembers, canManageBilling, canManagePersonalization, isOwner, isSuperAdmin } = useOrganizationRole();
   const canManageIntegrations = isOwner() || isSuperAdmin();
   const pathname = usePathname();
+  const activeProject = pathname?.match(/^\/projects\/([^/]+)/)?.[1];
+
+  useEffect(() => {
+    if (activeProject) setExpandedProjects((prev) => new Set(prev).add(activeProject));
+  }, [activeProject, pathname]);
   const router = useRouter();
   const supabase = createClient();
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
@@ -245,6 +255,10 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
       : "w-14";
 
   const navigateAndClose = (href: string) => {
+    // Re-selecting a section should also return from Log, Chat or an open proposal.
+    if (pathname === href && href.startsWith("/projects/")) {
+      window.dispatchEvent(new Event("projectSectionSelected"));
+    }
     router.push(href);
     if (isMobile) closeSidebar();
   };
@@ -449,22 +463,69 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
               </div>
             ) : (
               <div className="space-y-0.5 flex-1 min-h-0">
-                {filteredProjects.map((project) => (
-                  <button
-                    key={project.id}
-                    onClick={() => navigateAndClose(`/projects/${project.id}`)}
-                    className={`w-full text-left px-2.5 rounded-md transition-colors text-[13px] truncate ${
-                      isMobile ? "min-h-11" : "h-8"
-                    } ${
-                      pathname === `/projects/${project.id}`
-                        ? "bg-gray-200/80 text-gray-900 font-medium"
-                        : "text-gray-600 hover:bg-gray-200/60 hover:text-gray-900"
-                    }`}
-                    title={project.project_name}
-                  >
-                    {project.project_name}
-                  </button>
-                ))}
+                {filteredProjects.map(({ id, project_name }) => {
+                  const drive = `/projects/${id}`;
+                  const expanded = expandedProjects.has(id);
+                  const FolderIcon = expanded ? FolderOpen : Folder;
+                  const rowHeight = isMobile ? "min-h-11" : "h-9";
+                  const sections = [
+                    { name: "Drive", href: drive, icon: FolderClosed },
+                    ...(PROPOSAL_BUILDER_UI_ENABLED
+                      ? [{ name: "Proposal", href: `${drive}/proposal`, icon: FileText }]
+                      : []),
+                  ];
+                  return (
+                    <div key={id} className="text-[13px]">
+                      <div className={`flex items-stretch rounded-md hover:bg-gray-200/60 ${
+                        activeProject === id ? "bg-gray-200/60 text-gray-900 font-medium" : "text-gray-700"
+                      }`}>
+                        <button
+                          type="button"
+                          aria-label={`${expanded ? "Collapse" : "Expand"} ${project_name}`}
+                          aria-expanded={expanded}
+                          onClick={() => setExpandedProjects((prev) => {
+                            const next = new Set(prev);
+                            if (expanded) next.delete(id);
+                            else next.add(id);
+                            return next;
+                          })}
+                          className="grid place-items-center w-6 sm:w-5 shrink-0 rounded hover:bg-gray-300/50"
+                        >
+                          <ChevronRight size={14} className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpandedProjects((prev) => new Set(prev).add(id));
+                            navigateAndClose(drive);
+                          }}
+                          className={`flex items-center gap-1.5 min-w-0 flex-1 pr-2 ${rowHeight}`}
+                          title={project_name}
+                        >
+                          <FolderIcon size={15} className={`shrink-0 ${expanded ? "text-brand-green" : "text-gray-500"}`} />
+                          <span className="truncate">{project_name}</span>
+                        </button>
+                      </div>
+                      {expanded && (
+                        <div className="ml-3 my-1 border-l border-gray-200 space-y-0.5">
+                          {sections.map(({ name, href, icon: Icon }) => (
+                            <button
+                              type="button"
+                              key={href}
+                              aria-current={pathname === href ? "page" : undefined}
+                              onClick={() => navigateAndClose(href)}
+                              className={`flex items-center gap-2 px-3 w-full rounded-md transition-colors ${rowHeight} ${
+                                pathname === href ? "bg-brand-green/10 text-brand-green font-medium" : "text-gray-600 hover:bg-gray-200/60"
+                              }`}
+                            >
+                              <Icon size={15} />{name}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -751,7 +812,7 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
                       <button
                         key={project.id}
                         onClick={() => {
-                          router.push(`/projects/${project.id}`);
+                          navigateAndClose(`/projects/${project.id}`);
                           setSearchOpen(false);
                           setSearchQuery("");
                         }}

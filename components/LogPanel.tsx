@@ -1,16 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
-import { Plus, Download, Edit, Check, X, MoreVertical, Copy, FileEdit, Trash2, ArrowLeft } from "lucide-react";
-import ProposalTemplateModal, {
-  type ProposalAutoSaveStatus,
-} from "@/components/proposal-template/ProposalTemplateModal";
+import React, { useState, useEffect, useMemo } from "react";
+import { Plus, Download, Edit, Check, X, MoreVertical, Copy, FileEdit, Trash2 } from "lucide-react";
 import { useQuotes } from "@/hooks/useQuotes";
 import { useProducts } from "@/hooks/useProducts";
 import { Product, Quote, QuoteItem } from "@/types/database";
-import { createClient } from "@/lib/supabase/client";
 import toast from "react-hot-toast";
-import type { ProposalSignatureStatus } from "@/components/proposal-template/proposalTemplateTypes";
 import {
   downloadProfitMarginPDF,
   generateProfitMarginPDF,
@@ -22,7 +17,6 @@ import {
   type QuoteSpreadsheetNameSyncDetail,
 } from "@/lib/syncQuoteSpreadsheetName";
 import { calcSimpleItemMarkup } from "@/lib/quote/simpleMarkup";
-import { PROPOSAL_BUILDER_UI_ENABLED } from "@/lib/features/proposalBuilderUi";
 import {
   formatFreeQuoteUsageLabel,
   type QuoteExportUsage,
@@ -480,21 +474,9 @@ export default function LogPanel({ projectId }: LogPanelProps) {
   const [menuPosition, setMenuPosition] = useState({ top: 0, right: 0 });
   const [showNewQuoteModal, setShowNewQuoteModal] = useState(false);
   const [newQuoteNameInput, setNewQuoteNameInput] = useState("");
-  const [proposalQuoteId, setProposalQuoteId] = useState<string | null>(null);
-  const [proposalQuoteName, setProposalQuoteName] = useState<string>("");
-  const [editChoiceQuote, setEditChoiceQuote] = useState<Quote | null>(null);
-  const [downloadChoiceQuote, setDownloadChoiceQuote] = useState<Quote | null>(null);
-  const [downloadMenuPosition, setDownloadMenuPosition] = useState({ top: 0, right: 0 });
-  const [proposalAutoSave, setProposalAutoSave] = useState<ProposalAutoSaveStatus>({
-    saving: false,
-    saved: true,
-  });
   const [exportUsage, setExportUsage] = useState<QuoteExportUsage | null>(null);
   const [billingOpen, setBillingOpen] = useState(false);
   const [billingInitialView, setBillingInitialView] = useState<"overview" | "edit-plan">("overview");
-
-  // Signature status per quote (quoteId → ProposalSignatureStatus)
-  const [signaturesMap, setSignaturesMap] = useState<Record<string, ProposalSignatureStatus>>({});
 
   const refreshExportUsage = async () => {
     try {
@@ -562,34 +544,6 @@ export default function LogPanel({ projectId }: LogPanelProps) {
     return () =>
       window.removeEventListener(QUOTE_SPREADSHEET_NAME_SYNCED, handleNameSynced as EventListener);
   }, [projectId]);
-
-  // Load proposal signature statuses whenever the quote list changes
-  useEffect(() => {
-    if (!PROPOSAL_BUILDER_UI_ENABLED || quotes.length === 0) return;
-    const supabase = createClient();
-    (async () => {
-      try {
-        // Join proposal_signatures → quote_proposals to map quote_id → status
-        const { data } = await supabase
-          .from("proposal_signatures")
-          .select("status, quote_proposals!inner(quote_id)")
-          .in(
-            "quote_proposals.quote_id",
-            quotes.map((q) => q.id)
-          );
-
-        if (!data) return;
-        const map: Record<string, ProposalSignatureStatus> = {};
-        for (const row of data) {
-          const qp = row.quote_proposals as unknown as { quote_id: string };
-          if (qp?.quote_id) map[qp.quote_id] = row.status as ProposalSignatureStatus;
-        }
-        setSignaturesMap(map);
-      } catch {
-        // non-fatal
-      }
-    })();
-  }, [quotes]);
 
   // Close actions menu when clicking outside
   useEffect(() => {
@@ -660,25 +614,6 @@ export default function LogPanel({ projectId }: LogPanelProps) {
       default:
         return "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-400";
     }
-  };
-
-  const getSignatureStatusBadge = (status: ProposalSignatureStatus | undefined) => {
-    if (!status) return null;
-    const map: Record<ProposalSignatureStatus, { label: string; cls: string }> = {
-      draft:     { label: "Draft",     cls: "bg-gray-100 dark:bg-gray-800 text-gray-500" },
-      sent:      { label: "Sent",      cls: "bg-blue-100 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400" },
-      viewed:    { label: "Viewed",    cls: "bg-yellow-100 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-400" },
-      completed: { label: "Completed", cls: "bg-green-100 dark:bg-green-900/20 text-green-700 dark:text-green-400" },
-      declined:  { label: "Declined",  cls: "bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400" },
-      expired:   { label: "Expired",   cls: "bg-gray-100 dark:bg-gray-800 text-gray-400" },
-      failed:    { label: "Failed",    cls: "bg-red-50 dark:bg-red-900/10 text-red-500" },
-    };
-    const { label, cls } = map[status] ?? map.draft;
-    return (
-      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-        {label}
-      </span>
-    );
   };
 
   const handleStatusChange = async (quoteId: string, newStatus: Quote['status']) => {
@@ -963,63 +898,6 @@ export default function LogPanel({ projectId }: LogPanelProps) {
     }
   };
 
-  const handleDownloadProposalPDF = async (quote: Quote) => {
-    const toastId = toast.loading("Generating proposal PDF…");
-    try {
-      const response = await fetch("/api/generate-proposal-pdf", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quoteId: quote.id, quoteName: quote.quote_name }),
-      });
-
-      if (!response.ok) {
-        let msg = "Failed to generate proposal PDF";
-        try {
-          const j = await response.json();
-          if (j?.error) msg = j.error;
-        } catch {
-          /* ignore */
-        }
-        if (response.status === 403) {
-          msg = "No proposal yet. Open Edit Proposal and save a proposal first.";
-        }
-        throw new Error(msg);
-      }
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const safeName = quote.quote_name.replace(/[^\w\-. ]/g, "").trim() || "proposal";
-      a.download = `${safeName}.pdf`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Proposal PDF downloaded", { id: toastId });
-    } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : "Failed to download proposal PDF";
-      toast.error(msg, { id: toastId });
-    }
-  };
-
-  const openDownloadChoice = (quote: Quote, e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    if (!PROPOSAL_BUILDER_UI_ENABLED) {
-      void handleDownloadQuotePDF(quote);
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    setDownloadMenuPosition({
-      top: rect.top - 4,
-      right: window.innerWidth - rect.right,
-    });
-    setDownloadChoiceQuote(quote);
-  };
-
-  const openEditProposal = (quote: Quote) => {
-    setProposalQuoteId(quote.id);
-    setProposalQuoteName(quote.quote_name);
-  };
-
   const handleDuplicateQuote = async (quoteId: string) => {
     try {
       setShowActionsMenu(null);
@@ -1095,48 +973,6 @@ export default function LogPanel({ projectId }: LogPanelProps) {
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4"></div>
           <p className="text-gray-500">Loading quotes...</p>
-        </div>
-      </div>
-    );
-  }
-
-  // ── Inline Proposal Builder view ──
-  if (PROPOSAL_BUILDER_UI_ENABLED && proposalQuoteId) {
-    return (
-      <div className="h-full flex flex-col bg-white dark:bg-gray-900">
-        {/* Back bar */}
-        <div className="flex items-center gap-3 px-4 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 flex-shrink-0">
-          <button
-            onClick={() => setProposalQuoteId(null)}
-            className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-800 px-3 py-1.5 rounded-lg transition-colors"
-          >
-            <ArrowLeft size={16} />
-            Back to Quotes
-          </button>
-          <span className="text-gray-300 dark:text-gray-600 select-none">|</span>
-          <span className="text-sm text-gray-500 dark:text-gray-400 truncate min-w-0">
-            {proposalQuoteName}
-          </span>
-          {(proposalAutoSave.saving || proposalAutoSave.saved) && (
-            <span className="text-xs text-gray-400 whitespace-nowrap flex-shrink-0">
-              {proposalAutoSave.saving ? "Saving…" : "Saved"}
-            </span>
-          )}
-        </div>
-        {/* Inline proposal builder — reuses ProposalTemplateModal with inline + quoteId */}
-        <div className="flex-1 overflow-hidden">
-          <ProposalTemplateModal
-            isOpen={true}
-            inline={true}
-            quoteId={proposalQuoteId}
-            quoteName={proposalQuoteName}
-            projectId={projectId}
-            onAutoSaveStatusChange={setProposalAutoSave}
-            onClose={() => {
-              setProposalQuoteId(null);
-              setProposalAutoSave({ saving: false, saved: true });
-            }}
-          />
         </div>
       </div>
     );
@@ -1234,29 +1070,25 @@ export default function LogPanel({ projectId }: LogPanelProps) {
                 </button>
                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
                   <div onClick={(e) => e.stopPropagation()}>
-                    {PROPOSAL_BUILDER_UI_ENABLED ? (
-                      getSignatureStatusBadge(signaturesMap[quote.id] ?? "draft")
-                    ) : (
-                      <select
-                        value={quote.status}
-                        onChange={(e) => {
-                          e.stopPropagation();
-                          handleStatusChange(quote.id, e.target.value as Quote["status"]);
-                        }}
-                        className={`text-sm px-3 py-2 min-h-11 rounded-full font-medium ${getStatusColor(quote.status)}`}
-                      >
-                        <option value="draft">Draft</option>
-                        <option value="for_approval">For Approval</option>
-                        <option value="approved">Approved</option>
-                        <option value="declined">Declined</option>
-                      </select>
-                    )}
+                    <select
+                      value={quote.status}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        handleStatusChange(quote.id, e.target.value as Quote["status"]);
+                      }}
+                      className={`text-sm px-3 py-2 min-h-11 rounded-full font-medium ${getStatusColor(quote.status)}`}
+                    >
+                      <option value="draft">Draft</option>
+                      <option value="for_approval">For Approval</option>
+                      <option value="approved">Approved</option>
+                      <option value="declined">Declined</option>
+                    </select>
                   </div>
                   <div className="flex gap-1 items-center">
                     <button
-                      onClick={(e) => openDownloadChoice(quote, e)}
+                      onClick={(e) => { e.stopPropagation(); void handleDownloadQuotePDF(quote); }}
                       className="p-2 min-h-11 min-w-11 inline-flex items-center justify-center text-blue-600 hover:bg-blue-50 rounded-lg"
-                      title={PROPOSAL_BUILDER_UI_ENABLED ? "Download" : "Download PDF"}
+                      title="Download quote PDF"
                     >
                       <Download size={16} />
                     </button>
@@ -1264,14 +1096,10 @@ export default function LogPanel({ projectId }: LogPanelProps) {
                       onClick={(e) => {
                         e.stopPropagation();
                         if (quote.is_editing) return;
-                        if (!PROPOSAL_BUILDER_UI_ENABLED) {
-                          void handleEditQuote(quote);
-                          return;
-                        }
-                        setEditChoiceQuote(quote);
+                        void handleEditQuote(quote);
                       }}
                       className="p-2 min-h-11 min-w-11 inline-flex items-center justify-center text-gray-600 hover:bg-gray-100 rounded-lg disabled:opacity-50"
-                      title={quote.is_editing ? "Quote is being edited" : "Edit/View"}
+                      title={quote.is_editing ? "Quote is being edited" : "Edit quote"}
                       disabled={quote.is_editing}
                     >
                       <Edit size={16} />
@@ -1387,33 +1215,28 @@ export default function LogPanel({ projectId }: LogPanelProps) {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       {new Date(quote.created_at).toLocaleDateString()}
                     </td>
-                    {/* Status — quote status, or proposal signature badges when builder UI is on */}
                     <td className="px-6 py-4 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      {PROPOSAL_BUILDER_UI_ENABLED ? (
-                        getSignatureStatusBadge(signaturesMap[quote.id] ?? "draft")
-                      ) : (
-                        <select
-                          value={quote.status}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            handleStatusChange(quote.id, e.target.value as Quote["status"]);
-                          }}
-                          onClick={(e) => e.stopPropagation()}
-                          className={`text-sm px-3 py-1 rounded-full font-medium ${getStatusColor(quote.status)}`}
-                        >
-                          <option value="draft">Draft</option>
-                          <option value="for_approval">For Approval</option>
-                          <option value="approved">Approved</option>
-                          <option value="declined">Declined</option>
-                        </select>
-                      )}
+                      <select
+                        value={quote.status}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          handleStatusChange(quote.id, e.target.value as Quote["status"]);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className={`text-sm px-3 py-1 rounded-full font-medium ${getStatusColor(quote.status)}`}
+                      >
+                        <option value="draft">Draft</option>
+                        <option value="for_approval">For Approval</option>
+                        <option value="approved">Approved</option>
+                        <option value="declined">Declined</option>
+                      </select>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
                       <div className="flex gap-2 items-center">
                         <button
-                          onClick={(e) => openDownloadChoice(quote, e)}
+                          onClick={(e) => { e.stopPropagation(); void handleDownloadQuotePDF(quote); }}
                           className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
-                          title={PROPOSAL_BUILDER_UI_ENABLED ? "Download" : "Download PDF"}
+                          title="Download quote PDF"
                         >
                           <Download size={16} />
                         </button>
@@ -1421,14 +1244,10 @@ export default function LogPanel({ projectId }: LogPanelProps) {
                           onClick={(e) => {
                             e.stopPropagation();
                             if (quote.is_editing) return;
-                            if (!PROPOSAL_BUILDER_UI_ENABLED) {
-                              void handleEditQuote(quote);
-                              return;
-                            }
-                            setEditChoiceQuote(quote);
+                            void handleEditQuote(quote);
                           }}
                           className="p-2 text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          title={quote.is_editing ? "Quote is being edited" : "Edit/View"}
+                          title={quote.is_editing ? "Quote is being edited" : "Edit quote"}
                           disabled={quote.is_editing}
                         >
                           <Edit size={16} />
@@ -1706,100 +1525,6 @@ export default function LogPanel({ projectId }: LogPanelProps) {
             </div>
           </div>
         </div>
-      )}
-
-      {/* Edit choice: quote vs proposal */}
-      {PROPOSAL_BUILDER_UI_ENABLED && editChoiceQuote && (
-        <div
-          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-          onClick={() => setEditChoiceQuote(null)}
-        >
-          <div
-            className="bg-white dark:bg-gray-900 rounded-lg shadow-xl max-w-sm w-full p-6"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-gray-100">Edit/View</h3>
-              <button
-                onClick={() => setEditChoiceQuote(null)}
-                className="group p-2 rounded-lg border border-transparent transition-colors hover:bg-green-50 dark:hover:bg-brand-green/20 hover:border-brand-green"
-              >
-                <X size={20} className="text-gray-500 group-hover:text-brand-green transition-colors" />
-              </button>
-            </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-4 truncate">
-              {editChoiceQuote.quote_number} — {editChoiceQuote.quote_name}
-            </p>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  const q = editChoiceQuote;
-                  setEditChoiceQuote(null);
-                  void handleEditQuote(q);
-                }}
-                className="group w-full flex items-center justify-between px-4 py-3 text-left text-sm font-medium text-gray-800 dark:text-gray-200 rounded-lg transition-colors border border-gray-200 dark:border-gray-700 hover:bg-green-50 dark:hover:bg-brand-green/20 hover:border-brand-green"
-              >
-                <span className="group-hover:text-brand-green transition-colors">Quote</span>
-                <Edit size={18} className="text-gray-500 flex-shrink-0 group-hover:text-brand-green transition-colors" />
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  openEditProposal(editChoiceQuote);
-                  setEditChoiceQuote(null);
-                }}
-                className="group w-full flex items-center justify-between px-4 py-3 text-left text-sm font-medium text-gray-800 dark:text-gray-200 rounded-lg transition-colors border border-gray-200 dark:border-gray-700 hover:bg-green-50 dark:hover:bg-brand-green/20 hover:border-brand-green"
-              >
-                <span className="group-hover:text-brand-green transition-colors">Proposal</span>
-                <Edit size={18} className="text-gray-500 flex-shrink-0 group-hover:text-brand-green transition-colors" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Download choice: quote vs proposal */}
-      {PROPOSAL_BUILDER_UI_ENABLED && downloadChoiceQuote && (
-        <>
-          <div
-            className="fixed inset-0 z-[9998]"
-            onClick={() => setDownloadChoiceQuote(null)}
-          />
-          <div
-            className="fixed bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-2 min-w-[180px]"
-            style={{
-              zIndex: 9999,
-              top: `${downloadMenuPosition.top}px`,
-              right: `${downloadMenuPosition.right}px`,
-              transform: "translateY(-100%)",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                const q = downloadChoiceQuote;
-                setDownloadChoiceQuote(null);
-                void handleDownloadQuotePDF(q);
-              }}
-              className="w-full px-4 py-2.5 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-            >
-              Download Quote
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const q = downloadChoiceQuote;
-                setDownloadChoiceQuote(null);
-                void handleDownloadProposalPDF(q);
-              }}
-              className="w-full px-4 py-2.5 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-            >
-              Download Proposal
-            </button>
-          </div>
-        </>
       )}
 
       {/* New Quote Modal */}

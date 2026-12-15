@@ -157,6 +157,15 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
   };
 
   useEffect(() => {
+    window.addEventListener("projectSectionSelected", selectDriveTab);
+    window.addEventListener("editQuoteStarted", selectChatTab);
+    return () => {
+      window.removeEventListener("projectSectionSelected", selectDriveTab);
+      window.removeEventListener("editQuoteStarted", selectChatTab);
+    };
+  }, [closeSidebar]);
+
+  useEffect(() => {
     const handleNewSpreadsheetQuote = () => {
       selectDriveTab();
     };
