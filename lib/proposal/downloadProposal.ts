@@ -1,21 +1,26 @@
 import toast from "react-hot-toast";
 
-/** Both the project list and the editor must serve the signed copy once completed. */
+/** CRM previews and downloads must serve the signed copy once completed. */
+export async function fetchProposalPdf(quoteId: string, quoteName: string, signed: boolean, signal?: AbortSignal) {
+  const response = signed
+    ? await fetch(`/api/firma/download-signed?quoteId=${encodeURIComponent(quoteId)}`, { signal })
+    : await fetch("/api/generate-proposal-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quoteId, quoteName }),
+        signal,
+      });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error || "Could not load the proposal PDF.");
+  }
+  return response.blob();
+}
+
 export async function downloadProposal(quoteId: string, quoteName: string, signed: boolean) {
   const id = toast.loading(signed ? "Downloading signed PDF…" : "Generating proposal PDF…");
   try {
-    const response = signed
-      ? await fetch(`/api/firma/download-signed?quoteId=${encodeURIComponent(quoteId)}`)
-      : await fetch("/api/generate-proposal-pdf", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ quoteId, quoteName }),
-        });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw new Error(body?.error || "Could not download the proposal.");
-    }
-    const url = URL.createObjectURL(await response.blob());
+    const url = URL.createObjectURL(await fetchProposalPdf(quoteId, quoteName, signed));
     const a = document.createElement("a");
     a.href = url;
     const name = quoteName.replace(/[^\w\-. ]/g, "").trim() || "proposal";

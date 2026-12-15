@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ArrowUpRight, ChevronRight, ExternalLink, FileText } from "lucide-react";
 import { formatDate } from "@/lib/crm/constants";
 import { loadProjectProposals, projectProposals } from "@/lib/proposal/projectProposals";
 import { createClient } from "@/lib/supabase/client";
+import RecordPdfPreview from "./RecordPdfPreview";
 import { EmptyState, Pill, btnPrimary, btnSecondary, text } from "./ui";
 
 type Props = { projectId: string; kind: "quotes" | "proposals" };
@@ -46,6 +47,7 @@ function statusTone(status: string) {
 
 export default function ProjectRecords({ projectId, kind }: Props) {
   const [rows, setRows] = useState<RecordRow[] | null>(null);
+  const [preview, setPreview] = useState<RecordRow | null>(null);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const quotes = kind === "quotes";
@@ -99,38 +101,44 @@ export default function ProjectRecords({ projectId, kind }: Props) {
   );
 
   return (
-    <div className="divide-y divide-gray-100">
-      <div className="flex items-center justify-between px-4 py-3">
+    <div className="px-4">
+      <div className="flex items-center justify-between border-b border-gray-100 py-3">
         <span className={text.sectionTitle}>{quotes ? "Quotes" : "Proposals"} ({rows.length})</span>
-        <Link href={section} className="text-xs font-medium text-green-700 hover:underline">
-          {quotes ? "Open quote log" : "Open proposals"}
+        <Link href={section} className="inline-flex items-center gap-0.5 text-xs font-medium text-brand-green hover:underline">
+          {quotes ? "Open quote log" : "Open proposals"} <ArrowUpRight size={13} />
         </Link>
       </div>
       <ul className="divide-y divide-gray-100">
         {rows.map((row) => (
           <li key={row.id}>
-            <Link
-              href={`${section}${quotes ? "&" : "?"}quoteId=${row.id}`}
-              prefetch={false}
-              className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setPreview(row)}
+              className="group flex w-full items-center gap-2 rounded-md py-4 text-left hover:bg-gray-50 focus-visible:outline-brand-green"
             >
-              <div className="min-w-0 flex-1">
-                <p className={`${text.sectionTitle} truncate`}>{row.quote_name || row.quote_number}</p>
-                <p className={`${text.label} mt-0.5`}>
+              <span className="sr-only">Preview {quotes ? "quote" : "proposal"} PDF: </span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-gray-50 text-gray-600 group-hover:bg-gray-100">
+                <FileText size={16} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`${text.sectionTitle} block truncate`}>{row.quote_name || row.quote_number}</span>
+                <span className={`${text.label} mt-1 block`}>
                   {row.quote_number} · {quotes ? "Created" : "Updated"} {formatDate(row.date)}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                {row.amount != null && <p className={`${text.body} tabular-nums`}>{currency.format(row.amount)}</p>}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                {row.amount != null && <span className={`${text.sectionTitle} block tabular-nums`}>{currency.format(row.amount)}</span>}
                 <Pill tone={statusTone(row.status)}>
                   {row.status === "for_approval" ? "For approval" : row.status.charAt(0).toUpperCase() + row.status.slice(1)}
                 </Pill>
-              </div>
-              <ExternalLink size={14} className="shrink-0 text-gray-400" />
-            </Link>
+              </span>
+              <ChevronRight size={15} className="shrink-0 text-gray-500" />
+            </button>
           </li>
         ))}
       </ul>
+      <RecordPdfPreview record={preview} kind={kind} onDismiss={() => setPreview(null)} />
     </div>
   );
 }
