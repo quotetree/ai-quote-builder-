@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { matchesProposal, projectProposals, type ProjectQuote } from "./projectProposals.ts";
+import { loadProjectProposals, matchesProposal, projectProposals, type ProjectQuote } from "./projectProposals.ts";
 
 function quote(number: number, saved = false): ProjectQuote {
   return {
@@ -14,6 +14,38 @@ function quote(number: number, saved = false): ProjectQuote {
 }
 
 describe("project proposal navigation", () => {
+  it("opens only the saved proposal selected in CRM, never an unrelated fallback", () => {
+    const quotes = [quote(3), quote(2, true), quote(1, true)];
+    assert.equal(projectProposals(quotes, "q1").initial?.proposal?.id, "p1");
+    assert.equal(projectProposals(quotes, "q3").initial, null);
+    assert.equal(projectProposals([quote(2, true)], "another-project").initial, null);
+    assert.equal(projectProposals([quote(1)], "q1").initial, null);
+  });
+
+  it("scopes CRM and builder metadata to the linked project and normalizes saved proposals", async () => {
+    const client = {
+      from(table: string) {
+        assert.equal(table, "quotes");
+        return this;
+      },
+      select() { return this; },
+      eq(field: string, value: string) {
+        assert.deepEqual([field, value], ["project_id", "linked-project"]);
+        return this;
+      },
+      order() {
+        return { error: null, data: [
+          { ...quote(3), quote_proposals: [] },
+          { ...quote(2), quote_proposals: [{ id: "p2", updated_at: "2026-12-02", proposal_signatures: [] }] },
+          { ...quote(1), quote_proposals: { id: "p1", updated_at: "2026-12-03", proposal_signatures: { status: "sent" } } },
+        ] };
+      },
+    } as unknown as Parameters<typeof loadProjectProposals>[0];
+    const records = await loadProjectProposals(client, "linked-project");
+    const { saved } = projectProposals(records);
+    assert.deepEqual(saved.map((q) => [q.id, q.proposal.status]), [["q1", "sent"], ["q2", "draft"]]);
+  });
+
   it("allows a template draft before a project has any quotes", () => {
     const { saved, initial } = projectProposals([]);
     assert.equal(saved.length, 0);

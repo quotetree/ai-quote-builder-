@@ -6,6 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import { Check, ExternalLink, FolderPlus, Mail, Phone, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
+import ProjectRecords from "@/components/crm/ProjectRecords";
+import { PROPOSAL_BUILDER_UI_ENABLED } from "@/lib/features/proposalBuilderUi";
 import {
   ActivityPanel,
   DetailCard,
@@ -111,6 +113,20 @@ export default function OpportunityDetail() {
 
   const statusTone = opp.status === "won" ? "green" : opp.status === "lost" ? "red" : "blue";
   const sep = <span className="text-gray-300">·</span>;
+  const records = (kind: "quotes" | "proposals") => opp.project_id ? (
+    <ProjectRecords key={`${opp.project_id}:${kind}`} projectId={opp.project_id} kind={kind} />
+  ) : (
+    <EmptyState
+      icon={FolderPlus}
+      title="No quote folder yet"
+      description="Create a quote folder to start quoting this project."
+      action={
+        <button type="button" onClick={() => void openProject()} disabled={busy} className={btnPrimary}>
+          <FolderPlus size={14} /> Create quote folder
+        </button>
+      }
+    />
+  );
 
   return (
     <>
@@ -329,23 +345,8 @@ export default function OpportunityDetail() {
         <ActivityPanel
           filter={{ opportunityId: opp.id }}
           context={{ opportunityId: opp.id, accountId: opp.account_id, contactId: opp.contact_id }}
-          documents={
-            <EmptyState
-              icon={opp.project_id ? ExternalLink : FolderPlus}
-              title={opp.project_id ? "Quotes and proposal live in the quote folder" : "No quote folder yet"}
-              description={
-                opp.project_id
-                  ? "Open the quote folder to build quotes and the proposal for this project."
-                  : "Create a quote folder to start quoting this project."
-              }
-              action={
-                <button type="button" onClick={() => void openProject()} disabled={busy} className={btnPrimary}>
-                  {opp.project_id ? <ExternalLink size={14} /> : <FolderPlus size={14} />}
-                  {opp.project_id ? "Open quote folder" : "Create quote folder"}
-                </button>
-              }
-            />
-          }
+          quotes={records("quotes")}
+          proposals={PROPOSAL_BUILDER_UI_ENABLED && records("proposals")}
         />
       </div>
     </>

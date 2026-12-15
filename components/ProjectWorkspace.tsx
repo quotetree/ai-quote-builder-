@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { MessageSquare, FolderOpen, FileText, MoreHorizontal, Trash2, Edit2, Share2, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import DrivePanel from "./DrivePanel";
 import LogPanel from "./LogPanel";
@@ -21,7 +21,8 @@ interface ProjectWorkspaceProps {
 }
 
 export default function ProjectWorkspace({ projectId, projectName, isOwner = true }: ProjectWorkspaceProps) {
-  const [mainTab, setMainTab] = useState<MainTabType>("drive");
+  const params = useSearchParams();
+  const [mainTab, setMainTab] = useState<MainTabType>(params.get("tab") === "log" ? "log" : "drive");
   const [isChatOpen, setIsChatOpen] = useState(false);
   const { isOpen: sidebarOpen, closeSidebar } = useSidebar();
   const [activeSpreadsheetId, setActiveSpreadsheetId] = useState<string | null>(null);
@@ -330,7 +331,7 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
           )}
         </div>
         <div className={mainTab === "log" ? "h-full overflow-y-auto min-h-0" : "hidden"}>
-          <LogPanel projectId={projectId} />
+          <LogPanel projectId={projectId} linkedQuoteId={logTabActive ? params.get("quoteId") : null} />
         </div>
       </div>
 

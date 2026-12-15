@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
-  FileText,
   Mail,
   Phone,
   StickyNote,
@@ -276,7 +275,7 @@ export function EditableField({
 
 // ── Tabs: log work + activity feed ───────────────────────────────────────────
 
-type PanelTab = "activity" | "tasks" | "events" | "documents";
+type PanelTab = "activity" | "tasks" | "events" | "quotes" | "proposals";
 
 const KIND_META: Record<ActivityKind, { label: string; icon: LucideIcon; placeholder: string }> = {
   note: { label: "Note", icon: StickyNote, placeholder: "Jot down a note…" },
@@ -287,12 +286,13 @@ const KIND_META: Record<ActivityKind, { label: string; icon: LucideIcon; placeho
 export function ActivityPanel({
   filter,
   context,
-  documents,
+  quotes,
+  proposals,
 }: {
   filter: ActivityFilter;
   context: { accountId?: string | null; contactId?: string | null; opportunityId?: string | null };
-  /** Content for the Documents tab; the tab is hidden when omitted. */
-  documents?: React.ReactNode;
+  quotes?: React.ReactNode;
+  proposals?: React.ReactNode;
 }) {
   const { loadActivities, logActivity, deleteActivity, ownerName } = useCrm();
   const [tab, setTab] = useState<PanelTab>("activity");
@@ -351,11 +351,12 @@ export function ActivityPanel({
     { id: "activity", label: "Activity" },
     { id: "tasks", label: "Tasks" },
     { id: "events", label: "Events" },
-    ...(documents ? [{ id: "documents" as PanelTab, label: "Documents" }] : []),
   ];
+  if (quotes) tabs.push({ id: "quotes", label: "Quotes" });
+  if (proposals) tabs.push({ id: "proposals", label: "Proposals" });
 
   return (
-    <section className={surface.card}>
+    <section className={`${surface.card} min-w-0`}>
       <TabBar tabs={tabs} active={tab} onChange={setTab} />
 
       {tab === "activity" && (
@@ -454,7 +455,8 @@ export function ActivityPanel({
       {tab === "events" && (
         <EmptyState icon={CalendarDays} title="Events and meetings" description="Coming in the next phase of the CRM." />
       )}
-      {tab === "documents" && (documents ?? <EmptyState icon={FileText} title="Documents" />)}
+      {tab === "quotes" && quotes}
+      {tab === "proposals" && proposals}
     </section>
   );
 }

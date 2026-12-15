@@ -243,7 +243,7 @@ export function TabBar<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div role="tablist" className="flex gap-1 px-3 border-b border-gray-200">
+    <div role="tablist" className="flex gap-1 px-3 border-b border-gray-200 overflow-x-auto">
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -251,7 +251,7 @@ export function TabBar<T extends string>({
           role="tab"
           aria-selected={t.id === active}
           onClick={() => onChange(t.id)}
-          className={`h-10 px-2.5 text-[13px] font-medium border-b-2 -mb-px transition-colors ${
+          className={`h-10 shrink-0 px-2.5 text-[13px] font-medium border-b-2 transition-colors ${
             t.id === active
               ? "border-brand-green text-gray-900"
               : "border-transparent text-gray-500 hover:text-gray-800"

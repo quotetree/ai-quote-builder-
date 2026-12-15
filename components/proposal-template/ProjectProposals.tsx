@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Eye, FileText, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { createClient } from "@/lib/supabase/client";
 import { downloadProposal } from "@/lib/proposal/downloadProposal";
-import { matchesProposal, projectProposals, type ProjectQuote, type ProposalQuote } from "@/lib/proposal/projectProposals";
+import { loadProjectProposals, matchesProposal, projectProposals, type ProjectQuote, type ProposalQuote } from "@/lib/proposal/projectProposals";
 import ProposalTemplateModal, { type ProposalAutoSaveStatus } from "./ProposalTemplateModal";
 
 type Selection = { quoteId: string; preview?: boolean };
@@ -18,9 +19,11 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
   userId: string;
 }) {
   const supabase = useMemo(() => createClient(), []);
+  const params = useSearchParams();
   const [quotes, setQuotes] = useState<ProjectQuote[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [retry, setRetry] = useState(0);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [search, setSearch] = useState("");
   const [choosing, setChoosing] = useState(false);
@@ -39,34 +42,16 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
 
   useEffect(() => {
     let active = true;
-    // Fetch metadata only. Load pages and recipients only for the open document.
     async function load() {
-      const { data, error } = await supabase.from("quotes")
-        .select("id, quote_number, quote_name, quote_proposals(id, updated_at, proposal_signatures(status))")
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: false });
-      if (!active) return;
-      if (error) {
-        setFailed(true);
-        return;
-      }
-      setQuotes(data.map((row) => {
-        // PostgREST can expose a unique reverse relationship as a singleton or array.
-        const p = Array.isArray(row.quote_proposals) ? row.quote_proposals[0] : row.quote_proposals;
-        const signature = Array.isArray(p?.proposal_signatures) ? p.proposal_signatures[0] : p?.proposal_signatures;
-        return {
-          id: row.id,
-          quote_name: row.quote_name,
-          quote_number: row.quote_number,
-          proposal: p ? { id: p.id, updated_at: p.updated_at, status: signature?.status ?? "draft" } : null,
-        };
-      }));
+      const records = await loadProjectProposals(supabase, projectId);
+      if (active) setQuotes(records);
     }
     void load().catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [projectId, revision, supabase]);
+  }, [projectId, revision, supabase, retry]);
 
-  const { saved, available, initial } = projectProposals(quotes ?? []);
+  const linkedQuoteId = revision === 0 ? params.get("quoteId") : null;
+  const { saved, available, initial } = projectProposals(quotes ?? [], linkedQuoteId);
   const current = selected ? quotes?.find((q) => q.id === selected.quoteId) : initial;
   const list = saved.length > 1 && !current;
   const canGoBack = !list && (saved.length > 1 || (saved.length === 1 && !current?.proposal));
@@ -103,7 +88,16 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
 
   if (!quotes) return (
     <div className="flex items-center justify-center gap-3 p-12 text-sm text-gray-500">
-      {failed ? <>Could not load proposals. <button className={action} onClick={showHome}>Retry</button></> : "Loading proposal…"}
+      {failed ? <>Could not load proposals. <button className={action} onClick={() => {
+        setFailed(false);
+        setRetry((n) => n + 1);
+      }}>Retry</button></> : "Loading proposal…"}
+    </div>
+  );
+  if (linkedQuoteId && !initial) return (
+    <div className="flex items-center justify-center gap-3 p-12 text-sm text-gray-500">
+      This proposal is no longer available in this project.
+      <button className={action} onClick={showHome}>Open project proposals</button>
     </div>
   );
 

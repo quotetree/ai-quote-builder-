@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { Plus, Download, Edit, Check, X, MoreVertical, Copy, FileEdit, Trash2 } from "lucide-react";
 import { useQuotes } from "@/hooks/useQuotes";
 import { useProducts } from "@/hooks/useProducts";
@@ -452,9 +452,10 @@ const computeProfitBreakdown = (
 
 interface LogPanelProps {
   projectId: string;
+  linkedQuoteId?: string | null;
 }
 
-export default function LogPanel({ projectId }: LogPanelProps) {
+export default function LogPanel({ projectId, linkedQuoteId }: LogPanelProps) {
   const { quotes, loading, fetchQuotes, updateQuoteStatus, updateQuote, deleteQuote, duplicateQuote, fetchProfitOverrides, saveProfitOverrides } = useQuotes(projectId);
   const { products } = useProducts();
   const { map: productCostMap, tokenEntries: productTokenEntries } = useMemo(
@@ -493,11 +494,16 @@ export default function LogPanel({ projectId }: LogPanelProps) {
     void refreshExportUsage();
   }, []);
 
+  // useQuotes fetches the project's log. Resolve CRM links against that list only,
+  // and don't reopen a dismissed detail modal on subsequent log refreshes.
+  const openedQuote = useRef<string | null>(null);
   useEffect(() => {
-    if (projectId) {
-      fetchQuotes(projectId);
-    }
-  }, [projectId]);
+    if (!linkedQuoteId || loading || openedQuote.current === linkedQuoteId) return;
+    openedQuote.current = linkedQuoteId;
+    const quote = quotes.find((q) => q.id === linkedQuoteId && q.project_id === projectId);
+    if (quote) setSelectedQuote(quote);
+    else toast.error("This quote is no longer available in this project.");
+  }, [linkedQuoteId, loading, quotes, projectId]);
 
   useEffect(() => {
     const handleSpreadsheetLinked = (e: Event) => {
