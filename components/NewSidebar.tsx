@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { 
-  X, 
-  Search, 
-  BookOpen, 
+import {
+  Search,
+  BookOpen,
   FolderPlus,
   FolderOpen,
   FolderClosed,
@@ -94,10 +93,8 @@ interface NewSidebarProps {
 
 export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
   const { isOpen, isMobile, closeSidebar, openSidebar } = useSidebar();
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [familyFilter, setFamilyFilter] = useState<string>("all");
-  const [projectSort, setProjectSort] = useState<"recent" | "name">("recent");
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
   const [priceBookOpen, setPriceBookOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -138,26 +135,13 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [projects]);
 
-  const filteredProjects = useMemo(() => {
-    let list = projects.filter((p) => {
-      if (familyFilter !== "all") {
-        const fams = p.product_families ?? [];
-        if (!fams.includes(familyFilter)) return false;
-      }
-      return true;
-    });
-    if (projectSort === "name") {
-      list = [...list].sort((a, b) =>
-        a.project_name.localeCompare(b.project_name, undefined, { sensitivity: "base" })
-      );
-    } else {
-      list = [...list].sort(
-        (a, b) =>
-          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-      );
-    }
-    return list;
-  }, [projects, familyFilter, projectSort]);
+  const filteredProjects = useMemo(
+    () => projects.filter((project) =>
+      (familyFilter === "all" || project.product_families?.includes(familyFilter)) &&
+      projectMatchesSearch(project, searchQuery)
+    ),
+    [projects, familyFilter, searchQuery]
+  );
 
   // Refresh projects when pathname changes without clearing list UI
   useEffect(() => {
@@ -349,16 +333,6 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
           {/* Navigation Items */}
           <nav aria-label="Primary" className={`space-y-0.5 ${showExpanded ? "" : "flex flex-col items-center"}`}>
             <NavItem
-              icon={Search}
-              label="Search Projects"
-              expanded={showExpanded}
-              isMobile={isMobile}
-              onClick={() => {
-                setSearchOpen(true);
-                if (isMobile) closeSidebar();
-              }}
-            />
-            <NavItem
               icon={BookOpen}
               label="Price Book"
               expanded={showExpanded}
@@ -406,6 +380,17 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
               </div>
               {!loading && projects.length > 0 && (
                 <>
+                  <div className="relative">
+                    <Search size={14} aria-hidden className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="search"
+                      aria-label="Search projects"
+                      placeholder="Search projects"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="block h-[29px] w-full rounded-md border border-gray-200 bg-white pl-7 pr-2 text-xs text-gray-800 placeholder:text-gray-500 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                    />
+                  </div>
                   {familyOptions.length > 0 && (
                     <select
                       value={familyFilter}
@@ -421,34 +406,6 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
                       ))}
                     </select>
                   )}
-                  <div
-                    className="flex rounded-md border border-gray-200 p-0.5 bg-white"
-                    role="group"
-                    aria-label="Sort projects"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setProjectSort("recent")}
-                      className={`flex-1 text-[10px] font-medium py-1 rounded ${
-                        projectSort === "recent"
-                          ? "bg-gray-200 text-gray-900"
-                          : "text-gray-500 hover:text-gray-800"
-                      }`}
-                    >
-                      Recent
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setProjectSort("name")}
-                      className={`flex-1 text-[10px] font-medium py-1 rounded ${
-                        projectSort === "name"
-                          ? "bg-gray-200 text-gray-900"
-                          : "text-gray-500 hover:text-gray-800"
-                      }`}
-                    >
-                      A–Z
-                    </button>
-                  </div>
                 </>
               )}
             </div>
@@ -752,77 +709,6 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
               <LogOut size={16} />
               <span>Sign Out</span>
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Search Modal */}
-      {searchOpen && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-start justify-center pt-20">
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-2xl mx-4">
-            <div className="p-4 border-b border-gray-200 flex items-center gap-3">
-              <Search size={20} className="text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search name or product family…"
-                className="flex-1 bg-transparent border-none outline-none text-lg"
-                autoFocus
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              <button
-                onClick={() => {
-                  setSearchOpen(false);
-                  setSearchQuery("");
-                }}
-                className="p-2 hover:bg-gray-100 rounded-lg"
-              >
-                <X size={20} />
-              </button>
-            </div>
-            <div className="max-h-96 overflow-y-auto p-4">
-              {(() => {
-                const modalMatches = projects.filter((p) =>
-                  projectMatchesSearch(p, searchQuery)
-                );
-                modalMatches.sort(
-                  (a, b) =>
-                    new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
-                );
-
-                return modalMatches.length === 0 ? (
-                  <div className="text-center py-8 text-gray-500">
-                    {searchQuery.trim()
-                      ? "No matching projects found"
-                      : "Type to search by name or product family"}
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {modalMatches.map((project) => (
-                      <button
-                        key={project.id}
-                        onClick={() => {
-                          navigateAndClose(`/projects/${project.id}`);
-                          setSearchOpen(false);
-                          setSearchQuery("");
-                        }}
-                        className="w-full text-left p-3 rounded-lg hover:bg-gray-100 transition-colors"
-                      >
-                        <h4 className="font-medium">{project.project_name}</h4>
-                        <p className="text-sm text-gray-500">
-                          Updated {new Date(project.updated_at).toLocaleDateString()}
-                          {(project.product_families?.length ?? 0) > 0 && (
-                            <span className="block text-xs mt-0.5 text-gray-400 truncate">
-                              {(project.product_families ?? []).join(" · ")}
-                            </span>
-                          )}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
           </div>
         </div>
       )}
