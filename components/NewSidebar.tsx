@@ -7,7 +7,6 @@ import {
   Search, 
   BookOpen, 
   FolderPlus,
-  Folder,
   FolderOpen,
   FolderClosed,
   FileText,
@@ -466,7 +465,7 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
                 {filteredProjects.map(({ id, project_name }) => {
                   const drive = `/projects/${id}`;
                   const expanded = expandedProjects.has(id);
-                  const FolderIcon = expanded ? FolderOpen : Folder;
+                  const FolderIcon = expanded ? FolderOpen : FolderClosed;
                   const rowHeight = isMobile ? "min-h-11" : "h-9";
                   const sections = [
                     { name: "Drive", href: drive, icon: FolderClosed },
@@ -476,36 +475,27 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
                   ];
                   return (
                     <div key={id} className="text-[13px]">
-                      <div className={`flex items-stretch rounded-md hover:bg-gray-200/60 ${
-                        activeProject === id ? "bg-gray-200/60 text-gray-900 font-medium" : "text-gray-700"
-                      }`}>
-                        <button
-                          type="button"
-                          aria-label={`${expanded ? "Collapse" : "Expand"} ${project_name}`}
-                          aria-expanded={expanded}
-                          onClick={() => setExpandedProjects((prev) => {
+                      <button
+                        type="button"
+                        title={project_name}
+                        aria-expanded={expanded}
+                        onClick={() => {
+                          setExpandedProjects((prev) => {
                             const next = new Set(prev);
-                            if (expanded) next.delete(id);
+                            if (next.has(id)) next.delete(id);
                             else next.add(id);
                             return next;
-                          })}
-                          className="grid place-items-center w-6 sm:w-5 shrink-0 rounded hover:bg-gray-300/50"
-                        >
-                          <ChevronRight size={14} className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExpandedProjects((prev) => new Set(prev).add(id));
-                            navigateAndClose(drive);
-                          }}
-                          className={`flex items-center gap-1.5 min-w-0 flex-1 pr-2 ${rowHeight}`}
-                          title={project_name}
-                        >
-                          <FolderIcon size={15} className={`shrink-0 ${expanded ? "text-brand-green" : "text-gray-500"}`} />
-                          <span className="truncate">{project_name}</span>
-                        </button>
-                      </div>
+                          });
+                          // Open a new project's Drive without dismissing the mobile drawer.
+                          if (!expanded && activeProject !== id) router.push(drive);
+                        }}
+                        className={`flex w-full items-center gap-2.5 rounded-md px-2.5 text-left transition-colors hover:bg-gray-200/60 ${rowHeight} ${
+                          activeProject === id ? "bg-gray-200/60 text-gray-900 font-medium" : "text-gray-700"
+                        }`}
+                      >
+                        <FolderIcon size={17} strokeWidth={1.75} className="shrink-0" />
+                        <span className="truncate">{project_name}</span>
+                      </button>
                       {expanded && (
                         <div className="ml-3 my-1 border-l border-gray-200 space-y-0.5">
                           {sections.map(({ name, href, icon: Icon }) => (
