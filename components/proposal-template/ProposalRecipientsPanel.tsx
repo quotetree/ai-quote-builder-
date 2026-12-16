@@ -558,6 +558,13 @@ export default function ProposalRecipientsPanel({ recipients, onChange }: Props)
     setSettingsRecipientId(null);
   };
 
+  const openRecipientForm = () => {
+    setShowDropdown(false);
+    setPrefilledEmail(searchQuery.includes("@") ? searchQuery : "");
+    setEditingRecipient(null);
+    setShowCreateForm(true);
+  };
+
   const filteredContacts = contacts.filter(
     (c) => !recipients.some((r) => r.email.toLowerCase() === c.email.toLowerCase())
   );
@@ -569,6 +576,10 @@ export default function ProposalRecipientsPanel({ recipients, onChange }: Props)
         <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
           <Users size={15} className="text-gray-500" />
           Recipients
+          <button type="button" onClick={openRecipientForm}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-brand-green px-3 py-2 text-xs font-medium text-white hover:brightness-110">
+            <UserPlus size={14} /> Add signer
+          </button>
         </h3>
         <p className="text-xs text-gray-500 mt-0.5">
           People who will receive and sign this proposal.
@@ -616,12 +627,7 @@ export default function ProposalRecipientsPanel({ recipients, onChange }: Props)
                 <div className="px-4 py-3 text-sm text-gray-400">No contacts found.</div>
               )}
               <button
-                onClick={() => {
-                  setShowDropdown(false);
-                  setPrefilledEmail(searchQuery.includes("@") ? searchQuery : "");
-                  setEditingRecipient(null);
-                  setShowCreateForm(true);
-                }}
+                onClick={openRecipientForm}
                 className="w-full flex items-center gap-3 px-4 py-2.5 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20 text-left border-t border-gray-100 dark:border-gray-700 transition-colors"
               >
                 <UserPlus size={15} />

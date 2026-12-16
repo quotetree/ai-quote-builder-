@@ -42,6 +42,7 @@ import {
 
 interface SpreadsheetEditorProps {
   spreadsheet: ProjectSpreadsheet;
+  onQuoteSubmitted?: (id: string) => void;
   onClose: () => void;
   onDelete?: (id: string) => void;
   onUpdate?: (updated: ProjectSpreadsheet) => void;
@@ -577,6 +578,7 @@ function SpreadsheetRowItem({
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function SpreadsheetEditor({
+  onQuoteSubmitted,
   spreadsheet,
   onClose,
   onDelete,
@@ -1012,6 +1014,10 @@ export default function SpreadsheetEditor({
           .limit(1)
           .maybeSingle();
 
+        if (linked && onQuoteSubmitted) {
+          toast.error("This spreadsheet already has a quote. Refresh the proposal page to use it.");
+          return;
+        }
         if (linked) {
           existingQuoteId = linked.id;
           existingVersion = linked.version_number ?? 1;
@@ -1101,6 +1107,7 @@ export default function SpreadsheetEditor({
         ? `${quoteNumber} v${savedVersion} saved successfully!`
         : `Quote ${quoteNumber} saved successfully!`;
       toast.success(label);
+      onQuoteSubmitted?.(quoteId);
       onClose();
     } catch (err) {
       console.error("[SpreadsheetEditor] submitToQuoteLog error:", err);
@@ -1544,7 +1551,7 @@ export default function SpreadsheetEditor({
                 ? "Save"
                 : editQuoteId
                   ? "Save changes"
-                  : "Submit"}
+                  : onQuoteSubmitted ? "Create quote & return" : "Submit"}
           </button>
         </div>
       </div>

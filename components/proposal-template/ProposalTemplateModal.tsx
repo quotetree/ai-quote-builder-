@@ -171,6 +171,7 @@ interface ProposalTemplateModalProps {
   initialPreview?: boolean;
   /** A first project draft is a copy, never the editable organization template. */
   startFromTemplate?: boolean;
+  onChooseQuote?: () => void;
   draftKey?: string;
   onCreated?: (proposalId: string) => void;
   /** Inline proposal builder: reports autosave state for the header "Saving…" / "Saved" label. */
@@ -189,6 +190,7 @@ export default function ProposalTemplateModal({
   quoteNumber,
   initialPreview,
   startFromTemplate,
+  onChooseQuote,
   draftKey,
   onCreated,
   onAutoSaveStatusChange,
@@ -501,6 +503,7 @@ export default function ProposalTemplateModal({
               if (Array.isArray(local?.recipients)) setRecipients(local.recipients);
             } catch { /* Storage is optional. */ }
           }
+          if (quoteId && !draftEdited.current) setShowProposalGenerator(true);
           resetPages(seed);
           recipientsLoadedRef.current = true;
           pagesLoadedRef.current = true;
@@ -732,17 +735,16 @@ export default function ProposalTemplateModal({
       }
 
       resetPages(finalPages);
-      setRecipients([]);
       recipientsLoadedRef.current = true;
       setShowProposalGenerator(false);
 
-      const saved = await persistQuoteProposal(finalPages, []);
+      const saved = await persistQuoteProposal(finalPages, recipients);
       if (!saved) {
         setProposalSaved(false);
         toast.error("Proposal loaded but could not be saved. Use Save before leaving.");
       } else {
         autosaveReadyRef.current = true;
-        pristineSnapshotRef.current = JSON.stringify({ pages: finalPages, recipients: [] });
+        pristineSnapshotRef.current = JSON.stringify({ pages: finalPages, recipients });
         setProposalSaved(true);
         setProposalSaving(false);
       }
@@ -752,7 +754,7 @@ export default function ProposalTemplateModal({
     } finally {
       setInitializing(false);
     }
-  }, [quoteId, organizationId, supabase, resetPages, persistQuoteProposal]);
+  }, [quoteId, organizationId, supabase, resetPages, persistQuoteProposal, recipients]);
 
   const applyFromExistingProposal = useCallback(
     async (sourceProposalId: string) => {
@@ -801,18 +803,17 @@ export default function ProposalTemplateModal({
         }
 
         resetPages(cloned);
-        setRecipients([]);
         recipientsLoadedRef.current = true;
         setShowProposalGenerator(false);
 
-        const saved = await persistQuoteProposal(cloned, []);
+        const saved = await persistQuoteProposal(cloned, recipients);
         if (!saved) {
           setProposalSaved(false);
           toast.error("Proposal copied but could not be saved. Use Save before leaving.");
           return;
         } else {
           autosaveReadyRef.current = true;
-          pristineSnapshotRef.current = JSON.stringify({ pages: cloned, recipients: [] });
+          pristineSnapshotRef.current = JSON.stringify({ pages: cloned, recipients });
           setProposalSaved(true);
           setProposalSaving(false);
         }
@@ -830,7 +831,7 @@ export default function ProposalTemplateModal({
         setInitializing(false);
       }
     },
-    [quoteId, organizationId, supabase, resetPages, persistQuoteProposal]
+    [quoteId, organizationId, supabase, resetPages, persistQuoteProposal, recipients]
   );
 
   // Fill project name for current quote when not returned from the quotes join
@@ -845,14 +846,14 @@ export default function ProposalTemplateModal({
         .maybeSingle();
       if (mounted && data?.project_name) {
         setCurrentQuoteMeta((prev) =>
-          prev ? { ...prev, project_name: data.project_name } : prev
+          ({ quote_name: prev?.quote_name ?? quoteName ?? "", quote_number: prev?.quote_number ?? quoteNumber ?? "", project_name: data.project_name })
         );
       }
     })();
     return () => {
       mounted = false;
     };
-  }, [showProposalGenerator, projectId, currentQuoteMeta?.project_name, supabase]);
+  }, [showProposalGenerator, projectId, currentQuoteMeta?.project_name, supabase, quoteName, quoteNumber]);
 
   // Load org proposals for the first-time generator picker
   useEffect(() => {
@@ -1615,7 +1616,7 @@ export default function ProposalTemplateModal({
               PDF View
             </button>
             {/* Recipients tab — only shown when editing a quote proposal */}
-            {quoteId && (
+            {(quoteId || (inline && projectId)) && (
               <button
                 onClick={() => { setActiveTab("recipients"); setSelectedElementId(null); }}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t transition-colors ${
@@ -1636,6 +1637,14 @@ export default function ProposalTemplateModal({
           </div>
 
           <div className="flex items-center gap-2">
+            {inline && isProjectDraft && quoteId && !initializing && (
+              <button className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-gray-50"
+                disabled={loading || uploading || loadFailed}
+                onClick={() => {
+                  if (canUndo && !confirm("Choosing a template will replace your draft pages. Continue?")) return;
+                  setShowProposalGenerator(true);
+                }}>Choose template</button>
+            )}
             {inline && (isProjectDraft || initializing || !quoteId) ? null : inline ? (
               <div className="relative flex items-center gap-2" ref={sendDropdownRef}>
                 {/* Signature status badge */}
@@ -2102,7 +2111,7 @@ export default function ProposalTemplateModal({
             onUseOrgTemplate={() => void applyOrgTemplateSeed()}
             onSelectProposal={(id) => void applyFromExistingProposal(id)}
             onClose={() => {
-              if (!templateId) {
+              if (!templateId && !isProjectDraft) {
                 onClose();
               } else {
                 setShowProposalGenerator(false);
@@ -2183,12 +2192,12 @@ export default function ProposalTemplateModal({
           )}
 
           <button
-            onClick={handleSave}
-            disabled={initializing || loadFailed || loading || uploading || isDocumentLocked || (inline && !quoteId)}
+            onClick={onChooseQuote ?? handleSave}
+            disabled={initializing || loadFailed || loading || uploading || isDocumentLocked || (inline && !quoteId && !onChooseQuote)}
             className="flex items-center gap-2 px-5 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
           >
             <Save size={15} />
-            {saveLabel}
+            {onChooseQuote ? "Attach quote" : saveLabel}
           </button>
         </div>
       </div>

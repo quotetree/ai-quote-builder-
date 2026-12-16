@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import type { ProjectSpreadsheet } from "@/types/database";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Eye, FileText, Pencil, Plus, Search, Trash2, X } from "lucide-react";
@@ -9,6 +11,10 @@ import { createClient } from "@/lib/supabase/client";
 import { downloadProposal } from "@/lib/proposal/downloadProposal";
 import { loadProjectProposals, matchesProposal, projectProposals, type ProjectQuote, type ProposalQuote } from "@/lib/proposal/projectProposals";
 import ProposalTemplateModal, { type ProposalAutoSaveStatus } from "./ProposalTemplateModal";
+
+const SpreadsheetEditor = dynamic(() => import("@/components/SpreadsheetEditor"), {
+  loading: () => <div className="p-6 text-sm">Opening spreadsheet…</div>,
+});
 
 type Selection = { quoteId: string; preview?: boolean };
 const action = "inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-40";
@@ -30,6 +36,26 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
   const [busy, setBusy] = useState(false);
   const [save, setSave] = useState<ProposalAutoSaveStatus>({ saving: false, saved: true });
   const drive = `/projects/${projectId}`;
+
+  const [sheets, setSheets] = useState<ProjectSpreadsheet[]>([]);
+  const [editingSheet, setEditingSheet] = useState<ProjectSpreadsheet | null>(null);
+
+  async function chooseSource() {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.from("project_spreadsheets")
+        .select("*").eq("project_id", projectId).order("updated_at", { ascending: false });
+      const linked = await supabase.from("quotes").select("spreadsheet_id").eq("project_id", projectId);
+      if (error || linked.error) throw error || linked.error;
+      const used = new Set(linked.data.map((q) => q.spreadsheet_id));
+      setSheets(data.filter((sheet) => !used.has(sheet.id)));
+      setChoosing(true);
+    } catch {
+      toast.error("Could not load spreadsheets. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function showHome() {
     setSelected(null);
@@ -121,11 +147,11 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
             </span>
           )}
         </div>
-        {saved.length > 0 && (list || current?.proposal) && (
+        {(list || current?.proposal || !current) && (
           <button
             type="button"
             className="inline-flex items-center gap-1.5 rounded-md bg-brand-green px-3 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
-            onClick={() => setChoosing(true)}
+            onClick={chooseSource}
             disabled={busy || !canLeave}
           >
             <Plus size={15} /> New Proposal
@@ -175,7 +201,7 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
         <>
           <div className="flex flex-wrap items-center gap-2 border-b bg-gray-50 px-4 py-2 text-[13px] text-gray-600">
             {!current ? (
-              <span>Draft in this tab. <Link className="font-medium text-brand-green underline" href={drive}>Create a quote in Drive</Link> to save or send it.</span>
+              <span>Add recipients and edit your draft here. Choose New Proposal to attach a quote before saving or sending.</span>
             ) : saved.length === 0 && available.length > 1 ? (
               <label className="flex min-w-0 items-center gap-2">
                 Quote
@@ -201,6 +227,7 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
               quoteNumber={current?.quote_number}
               initialPreview={selected?.preview}
               draftKey={`proposal-draft:${userId}:${projectId}`}
+              onChooseQuote={!current ? chooseSource : undefined}
               startFromTemplate={!saved.length}
               onCreated={(id) => {
                 if (!current) return;
@@ -215,6 +242,15 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
           </div>
         </>
       )}
+      {editingSheet && (
+        <div className="fixed inset-0 z-[160] bg-white">
+          <SpreadsheetEditor spreadsheet={editingSheet} onClose={() => setEditingSheet(null)}
+            onQuoteSubmitted={(quoteId) => {
+              showHome();
+              setSelected({ quoteId });
+            }} />
+        </div>
+      )}
       {choosing && (
         <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/40 p-4" onClick={() => setChoosing(false)}>
           <div role="dialog" aria-modal="true" aria-label="New Proposal" className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
@@ -223,11 +259,19 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
               <h2 className="font-semibold">New Proposal</h2>
               <button autoFocus aria-label="Close" className={action} onClick={() => setChoosing(false)}><X size={16} /></button>
             </div>
-            <p className="mb-3 text-sm text-gray-500">{available.length ? "Choose a quote for the new proposal." : "Each quote already has a proposal."}</p>
+            <p className="mb-3 text-sm text-gray-500">{available.length ? "Choose a quote for the new proposal." : "Submit a spreadsheet to create a quote for this proposal."}</p>
             <div className="max-h-[50vh] space-y-1 overflow-y-auto">
               {available.map((q) => (
                 <button key={q.id} className="block w-full rounded-md border p-3 text-left text-sm hover:border-brand-green" onClick={() => open(q)}>
                   {q.quote_number} — {q.quote_name}
+                </button>
+              ))}
+              {sheets.length > 0 && <h3 className="pt-3 pb-1 text-xs font-medium text-gray-500">Project spreadsheets</h3>}
+              {sheets.map((sheet) => (
+                <button key={sheet.id} className="flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left text-sm hover:border-brand-green"
+                  onClick={() => { setChoosing(false); setEditingSheet(sheet); }}>
+                  <span className="truncate">{sheet.title}</span>
+                  <span className="shrink-0 text-xs font-medium text-brand-green">Review spreadsheet →</span>
                 </button>
               ))}
             </div>
