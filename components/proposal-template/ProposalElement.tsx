@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Calendar,
   CheckSquare,
@@ -38,6 +38,7 @@ const ELEMENT_ICONS: Record<string, React.ReactNode> = {
 
 interface ProposalElementProps {
   element: TemplateElement;
+  pageHeight?: number;
   isSelected: boolean;
   isReadOnly?: boolean;
   showOverflowWarning?: boolean;
@@ -54,6 +55,7 @@ interface ProposalElementProps {
    * changes. Receives the variable's name and new value so the caller can sync
    * every matching custom_variable across the whole document.
    */
+  onFieldFontSize?: (id: string, size: number) => void;
   onCustomVarSync?: (variableName: string, content: string) => void;
   onHeightChange: (id: string, height: number) => void;
   onInsertAfter: (id: string, anchorX: number, anchorY: number) => void;
@@ -66,6 +68,7 @@ interface ProposalElementProps {
 
 export default function ProposalElement({
   element,
+  pageHeight = PAGE_HEIGHT,
   isSelected,
   isReadOnly = false,
   showOverflowWarning = false,
@@ -76,6 +79,7 @@ export default function ProposalElement({
   onDuplicate,
   onDelete,
   onContentChange,
+  onFieldFontSize,
   onCustomVarSync,
   onHeightChange,
   onInsertAfter,
@@ -94,6 +98,7 @@ export default function ProposalElement({
   const quoteMenuRef = useRef<HTMLDivElement>(null);
   const editableRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cancelEdit = useRef(false);
   const varValueRef = useRef<HTMLInputElement>(null);
   const assignDropdownRef = useRef<HTMLDivElement>(null);
   // Track when the user is editing so we don't stomp innerHTML mid-keystroke
@@ -113,18 +118,10 @@ export default function ProposalElement({
   );
 
   const beginVarEdit = useCallback(() => {
+    cancelEdit.current = false;
+    setVarDraft(content ?? "");
     setVarIsEditing(true);
-    setVarDraft("");
-    setTimeout(() => varValueRef.current?.focus(), 0);
-  }, []);
-
-  const endVarEdit = useCallback(
-    (value: string) => {
-      setVarIsEditing(false);
-      commitVarValue(value);
-    },
-    [commitVarValue]
-  );
+  }, [content]);
 
   useEffect(() => {
     setVarIsEditing(false);
@@ -142,7 +139,7 @@ export default function ProposalElement({
     if (type === "text") {
       setTimeout(() => editableRef.current?.focus(), 150);
     } else if (type === "custom_variable") {
-      setTimeout(() => beginVarEdit(), 150);
+      beginVarEdit();
     }
   }, [isSelected, isReadOnly, type, beginVarEdit]);
 
@@ -180,7 +177,7 @@ export default function ProposalElement({
 
   // The maximum pixel height this text box can occupy on the page.
   // Computed once from the element's y position — no render cycle needed.
-  const MAX_H = Math.max(40, PAGE_HEIGHT - y - 40);
+  const MAX_H = Math.max(40, pageHeight - y - 40);
 
   // Ref-based limit flag so handleKeyDown can block input synchronously,
   // without waiting for a React render cycle after handleHeightChange fires.
@@ -209,6 +206,15 @@ export default function ProposalElement({
     onHeightChange(id, Math.max(40, scrollH));
   };
 
+  // Re-measure only after an editor change. Loading existing documents must not reflow them.
+  const lastLayout = useRef({ w, fontSize: styles.fontSize, fontFamily: styles.fontFamily });
+  useLayoutEffect(() => {
+    const prev = lastLayout.current;
+    lastLayout.current = { w, fontSize: styles.fontSize, fontFamily: styles.fontFamily };
+    if (isReadOnly || type !== "text" || !editableRef.current) return;
+    if (prev.w !== w || prev.fontSize !== styles.fontSize || prev.fontFamily !== styles.fontFamily) syncHeight();
+  }, [w, styles.fontSize, styles.fontFamily, isReadOnly, type]);
+
   const handleInput = () => {
     if (!editableRef.current) return;
     onContentChange(id, editableRef.current.innerHTML);
@@ -221,7 +227,7 @@ export default function ProposalElement({
   // stays in view. isAtLimitRef still drives the warning bar via onHeightChange.
 
   const handleMouseDown = (e: React.MouseEvent) => {
-    if (isReadOnly) return;
+    if (isReadOnly || e.button !== 0) return;
     if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
     if (e.target instanceof HTMLInputElement) return;
     e.stopPropagation();
@@ -237,9 +243,27 @@ export default function ProposalElement({
       setTimeout(() => editableRef.current?.focus(), 0);
     }
     if (type === "custom_variable") {
-      setTimeout(() => beginVarEdit(), 0);
+      if (!varIsEditing) beginVarEdit();
     }
   };
+
+  const compact = type === "custom_variable" || type === "text";
+  const moveHandle = (
+    <button type="button" data-move aria-label={`Move ${ELEMENT_LABELS[type]}`}
+      title="Drag to move · Arrow keys to nudge · Shift for 10 px · Option/Alt to ignore guides"
+      style={compact ? { left: x >= 30 ? -30 : undefined, right: x < 30 ? -30 : undefined, top: Math.min(3, (h - 24) / 2) } : undefined}
+      className={`flex h-6 w-6 items-center justify-center rounded cursor-grab active:cursor-grabbing focus-visible:ring-2 outline-none ${compact ? "absolute z-30 text-emerald-700 bg-white hover:bg-emerald-50" : "hover:bg-white/20"}`}
+      onMouseDown={(event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
+        onMoveStart(id, event.clientX, event.clientY);
+      }}
+      onClick={(event) => event.stopPropagation()}>
+      <GripVertical size={17} />
+    </button>
+  );
 
   const renderContent = () => {
     if (type === "text") {
@@ -252,7 +276,7 @@ export default function ProposalElement({
           onBlur={() => {
             isFocused.current = false;
             // Final sync on blur
-            if (editableRef.current) onContentChange(id, editableRef.current.innerHTML);
+            if (editableRef.current && editableRef.current.innerHTML !== (content ?? "")) onContentChange(id, editableRef.current.innerHTML);
           }}
           onInput={handleInput}
           onPaste={() => setTimeout(syncHeight, 0)}
@@ -328,11 +352,13 @@ export default function ProposalElement({
               draggable={false}
             />
           ) : (
-            /* Placeholder — click does NOT open file picker; use the Upload button in the toolbar */
-            <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded bg-gray-50 text-gray-400 gap-2 pointer-events-none select-none">
+            isReadOnly ? null :
+            <button type="button" onMouseDown={(event) => event.stopPropagation()}
+              onClick={(event) => { event.stopPropagation(); onSelect(id); fileInputRef.current?.click(); }}
+              className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded bg-gray-50 text-gray-500 hover:border-emerald-700 hover:text-emerald-800 gap-2 select-none">
               <ImageIcon size={22} />
-              <span className="text-xs font-medium">Select element, then use Upload ↑</span>
-            </div>
+              <span className="text-xs font-medium">Choose image</span>
+            </button>
           )}
         </>
       );
@@ -420,84 +446,19 @@ export default function ProposalElement({
       );
     }
 
-    // ── Custom Variable — chip when idle; empty cursor while editing ────────
+    // Keep the actual value visible while editing.
     if (type === "custom_variable") {
-      const varFontStyle: React.CSSProperties = {
-        fontSize: styles.fontSize,
-        fontFamily: styles.fontFamily,
-        color: styles.color,
-      };
-      const fieldNameLabel = element.variableName
-        ? `[${element.variableName}]`
-        : null;
-      const hasValue = Boolean((element.content || "").trim());
-      const chipOnlyLayout = Boolean(fieldNameLabel) && !hasValue && !varIsEditing;
-
-      const fieldNameBadge = fieldNameLabel ? (
-        <span
-          className="relative z-[1] flex-shrink-0 px-2 py-0.5 rounded-sm bg-[#fef08a] text-black leading-tight select-none pointer-events-none"
-          style={{ fontSize: styles.fontSize ?? 14, fontFamily: styles.fontFamily }}
-          aria-hidden
-        >
-          {fieldNameLabel}
-        </span>
-      ) : null;
-
-      const varBoxClass =
-        "relative w-full h-full box-border rounded-md border border-gray-300 bg-white flex items-center overflow-hidden px-2 py-1 min-w-0";
-
-      const editingInput = (
-        <input
-          ref={varValueRef}
-          type="text"
-          value={varDraft}
-          onChange={(e) => setVarDraft(e.target.value)}
-          onBlur={(e) => endVarEdit(e.target.value)}
-          onMouseDown={(e) => e.stopPropagation()}
-          placeholder=""
-          className="relative z-[1] w-full min-w-0 border-0 outline-none bg-transparent p-0 m-0 h-auto caret-black"
-          style={varFontStyle}
-        />
-      );
-
-      // Read-only / export — chip when empty, saved value only when filled
-      if (isReadOnly) {
-        return (
-          <div
-            className={`${varBoxClass} ${chipOnlyLayout ? "justify-center" : "justify-start"}`}
-            style={varFontStyle}
-          >
-            {!hasValue && fieldNameBadge}
-            {hasValue && <span className="truncate min-w-0">{element.content}</span>}
-          </div>
-        );
-      }
-
-      if (varIsEditing) {
-        return (
-          <div
-            className={`${varBoxClass} justify-start`}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            {editingInput}
-          </div>
-        );
-      }
-
-      // Idle: chip when empty; saved value only after blur (replaces chip)
+      const value = varIsEditing && !isReadOnly ? varDraft : content;
+      const filled = Boolean(value?.trim());
+      const label = filled ? value : `[${element.variableName ?? "Variable"}]`;
       return (
-        <div
-          className={`${varBoxClass} ${
-            chipOnlyLayout ? "justify-center" : "justify-start"
-          }`}
-          onMouseDown={(e) => e.stopPropagation()}
-        >
-          {!hasValue && fieldNameBadge}
-          {hasValue && (
-            <span className="relative z-[1] truncate min-w-0" style={varFontStyle}>
-              {element.content}
-            </span>
-          )}
+        <div className="flex w-full items-start justify-start"
+          onMouseDown={(event) => event.stopPropagation()}
+          style={{ fontSize: styles.fontSize, fontFamily: styles.fontFamily, color: styles.color }}>
+          <span title={label} className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] leading-tight py-0.5 select-none ${filled
+            ? "px-1" : "px-2 rounded-sm bg-[#fef08a] text-black"}`}>
+            {label}
+          </span>
         </div>
       );
     }
@@ -767,7 +728,9 @@ export default function ProposalElement({
               position: "absolute",
               left: x,
               top: y,
-              width: w,
+              ...(type === "custom_variable" && (varIsEditing ? varDraft : content)?.trim()
+                ? { width: "max-content", minWidth: Math.min(w, PAGE_WIDTH - x), maxWidth: PAGE_WIDTH - x }
+                : { width: w }),
               // Edit mode: text grows with content.
               // Read-only: clip to stored height so PDF matches preview.
               // Non-text elements use fixed stored height.
@@ -775,11 +738,11 @@ export default function ProposalElement({
                 ? (isReadOnly
                     ? { height: Math.max(h, 40), overflow: "hidden" }
                     : { minHeight: 40 })
-                : { height: h }),
+                : type === "custom_variable" ? { minHeight: h } : { height: h }),
             }
       }
       data-element-id={id}
-      className="group/el"
+      className={`group/el ${isSelected && !isReadOnly ? "z-20" : ""}`}
       onMouseEnter={() => !isReadOnly && setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       onMouseDown={handleMouseDown}
@@ -788,7 +751,7 @@ export default function ProposalElement({
       <div
         className={`w-full h-full ${
           isSelected && !isReadOnly
-            ? "outline outline-2 outline-blue-500 outline-offset-1"
+            ? "outline outline-2 outline-emerald-700"
             : isHovered && !isReadOnly
             ? "outline outline-1 outline-gray-300 outline-offset-1"
             : ""
@@ -800,10 +763,11 @@ export default function ProposalElement({
       {/* Image toolbar — replaces label bar for image elements */}
       {isSelected && !isReadOnly && type === "image" && (
         <div
-          className="absolute -top-9 left-0 flex items-center gap-0.5 bg-gray-800 rounded px-1.5 py-1 text-white select-none z-20 shadow-lg"
+          style={{ left: Math.min(0, PAGE_WIDTH - x - 183) }}
+          className="absolute -top-9 flex items-center gap-0.5 bg-gray-800 rounded px-1.5 py-1 text-white select-none z-20 shadow-lg"
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <GripVertical size={12} className="cursor-move text-gray-400 mr-0.5" />
+          {moveHandle}
           {/* Upload / replace */}
           <button
             onClick={(e) => {
@@ -835,21 +799,72 @@ export default function ProposalElement({
       )}
 
       {/* Standard selection label bar for non-image elements */}
-      {isSelected && !isReadOnly && type !== "image" && (
+      {isSelected && !isReadOnly && compact && moveHandle}
+      {type === "custom_variable" && varIsEditing && !isReadOnly && (
+        <div role="group" aria-label="Edit variable"
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape" || (event.key === "Enter" && event.target === varValueRef.current)) {
+              event.preventDefault();
+              cancelEdit.current = event.key === "Escape";
+              (event.target as HTMLElement).blur();
+            }
+          }}
+          onBlur={(event) => {
+            if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+            setVarIsEditing(false);
+            if (!cancelEdit.current && varDraft !== (content ?? "")) commitVarValue(varDraft);
+          }}
+          className="absolute z-50 w-[290px] rounded-md bg-white p-4 shadow-xl ring-1 ring-black/5 text-left"
+          style={{ left: Math.max(-x, Math.min(0, PAGE_WIDTH - x - 296)),
+            ...(y + h + 182 > pageHeight ? { bottom: "calc(100% + 12px)" } : { top: "calc(100% + 12px)" }) }}
+          onMouseDown={(event) => {
+            event.stopPropagation();
+            if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement)) event.preventDefault();
+          }}
+          onClick={(event) => event.stopPropagation()}>
+          <div className="mb-2 flex items-center justify-between gap-2 text-sm font-semibold text-gray-900">
+            <span className="truncate">{element.variableName || "Variable"}</span>
+            <button type="button" title="Remove this field" aria-label="Remove this field"
+              className="text-gray-500 hover:text-red-600"
+              onClick={() => { cancelEdit.current = true; setVarIsEditing(false); onDelete(id); }}>
+              <Trash2 size={17} />
+            </button>
+          </div>
+          <label className="block">
+            <span className="block mb-1 text-xs uppercase tracking-widest text-gray-500">Value</span>
+            <input autoFocus ref={varValueRef} type="text" value={varDraft}
+              className="block w-full bg-gray-100 border-b border-emerald-700 focus:border-b-2 text-sm text-gray-900 px-2 py-1.5 outline-none"
+              placeholder="Enter variable value"
+              onChange={(event) => setVarDraft(event.target.value)} />
+          </label>
+          {onFieldFontSize && (
+            <label className="mt-3 flex items-center justify-between text-sm text-gray-600">
+              Font size
+              <select className="rounded border border-gray-200 bg-white px-2 py-1 text-gray-900"
+                value={styles.fontSize}
+                onChange={(event) => onFieldFontSize(id, Number(event.target.value))}>
+                {Array.from(new Set([8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 48, 64, styles.fontSize]))
+                  .sort((a, b) => a - b).map(size => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {isSelected && !isReadOnly && type !== "image" && type !== "custom_variable" && (
         <div
-          className={`absolute left-0 flex items-center gap-0.5 bg-blue-500 rounded-t px-1.5 py-0.5 text-white select-none z-20 shadow-sm ${
-            type === "custom_variable" ? "-top-7" : "-top-6"
-          }`}
+          style={{ left: Math.min(0, PAGE_WIDTH - x - 200) }}
+          onClick={(event) => event.stopPropagation()}
+          className="absolute -top-8 flex w-max max-w-[200px] items-center gap-1 bg-[#285845] rounded-md px-1.5 py-0.5 text-white select-none z-20 shadow-md cursor-grab"
         >
-          <GripVertical size={11} className="cursor-move" />
+          {!compact && moveHandle}
           <span
-            className={`text-[10px] font-medium font-mono ${isAssignable ? "cursor-pointer hover:text-blue-200" : ""}`}
+            className={`truncate text-xs font-medium ${isAssignable ? "cursor-pointer hover:text-blue-200" : ""}`}
             onClick={isAssignable ? (e) => { e.stopPropagation(); setShowAssignDropdown((v) => !v); } : undefined}
           >
             {isAssignable && assignedRecipient
               ? `${assignedRecipient.first_name} ${assignedRecipient.last_name}`
-              : type === "custom_variable" && element.variableName
-              ? `{{${element.variableName}}}`
               : ELEMENT_LABELS[type]}
           </span>
           <button
@@ -871,8 +886,22 @@ export default function ProposalElement({
         </div>
       )}
 
+      {isSelected && !isReadOnly && compact && (["w", "e"] as const).map((side) => (
+        <div key={side} title="Drag to change text width"
+          className="absolute top-1/2 -translate-y-1/2 z-30 flex h-full w-3 cursor-ew-resize items-center justify-center"
+          style={side === "w" ? { left: -6 } : { right: -6 }}
+          onClick={(event) => event.stopPropagation()}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onResizeStart(id, side, event.clientX, event.clientY, { x, y, w, h, elementType: type });
+          }}>
+          <span className="w-0.5 h-full bg-emerald-700" />
+        </div>
+      ))}
+
       {/* Corner resize handles — image (aspect-ratio locked), custom_variable and all assignable types (free-form) */}
-      {isSelected && !isReadOnly && (type === "image" || type === "custom_variable" || isAssignable) && (
+      {isSelected && !isReadOnly && (type === "image" || compact || isAssignable) && (
         [
           { handle: "nw" as ResizeHandle, style: { top: -6, left: -6 },     cursor: "cursor-nw-resize" },
           { handle: "ne" as ResizeHandle, style: { top: -6, right: -6 },    cursor: "cursor-ne-resize" },
@@ -881,8 +910,9 @@ export default function ProposalElement({
         ].map(({ handle, style, cursor }) => (
           <div
             key={handle}
+            onClick={(event) => event.stopPropagation()}
             style={{ position: "absolute", width: 12, height: 12, zIndex: 50, pointerEvents: "all", ...style }}
-            className={`bg-white border-2 border-blue-500 rounded-sm ${cursor}`}
+            className={`bg-white border-2 border-emerald-700 rounded-full ${type === "text" ? "cursor-ew-resize" : cursor}`}
             onMouseDown={(e) => {
               e.stopPropagation();
               e.preventDefault();

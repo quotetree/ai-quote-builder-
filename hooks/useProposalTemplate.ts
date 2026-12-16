@@ -1,5 +1,6 @@
 "use client";
 
+import { fieldSize, expandField } from "@/components/proposal-template/alignment";
 import { useCallback, useRef, useState } from "react";
 import {
   DEFAULT_ELEMENT_SIZES,
@@ -9,6 +10,12 @@ import {
   TemplatePage,
   TEXT_ELEMENT_WIDTH,
 } from "@/components/proposal-template/proposalTemplateTypes";
+
+function fieldBounds(el: TemplateElement, content: string, styles = el.styles) {
+  const name = el.variableName ?? "";
+  const current = fieldSize(name, el.content ?? "", el.styles);
+  return expandField(el, current, fieldSize(name, content, styles), 816 - el.x);
+}
 
 const HISTORY_LIMIT = 50;
 const GRID_SIZE = 4;
@@ -57,24 +64,20 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
   );
 
   const undo = useCallback(() => {
-    if (history.current.length === 0) return;
-    setPages((prev) => {
-      const snapshot = history.current.pop()!;
-      future.current = [clonePages(prev), ...future.current.slice(0, HISTORY_LIMIT - 1)];
-      return snapshot;
-    });
+    const snapshot = history.current.pop();
+    if (!snapshot) return;
+    future.current = [clonePages(pages), ...future.current.slice(0, HISTORY_LIMIT - 1)];
+    setPages(snapshot);
     setSelectedElementId(null);
-  }, []);
+  }, [pages]);
 
   const redo = useCallback(() => {
-    if (future.current.length === 0) return;
-    setPages((prev) => {
-      const snapshot = future.current.shift()!;
-      history.current = [...history.current.slice(-HISTORY_LIMIT + 1), clonePages(prev)];
-      return snapshot;
-    });
+    const snapshot = future.current.shift();
+    if (!snapshot) return;
+    history.current = [...history.current.slice(-HISTORY_LIMIT + 1), clonePages(pages)];
+    setPages(snapshot);
     setSelectedElementId(null);
-  }, []);
+  }, [pages]);
 
   const buildNewElement = (
     type: ElementType,
@@ -192,7 +195,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
   );
 
   const moveElement = useCallback(
-    (elementId: string, dx: number, dy: number, pageIndex: number = activePageIndex) => {
+    (elementId: string, dx: number, dy: number, pageIndex: number = activePageIndex, absolute = false) => {
       setPages((prev) => {
         const page = prev[pageIndex];
         if (!page) return prev;
@@ -201,13 +204,13 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
         const el = page.elements[elIdx];
         const oldBottom = el.y + el.h;
 
-        let newX = snapToGrid(Math.max(0, el.x + dx));
-        let newY = snapToGrid(el.y + dy);
+        const newX = Math.max(0, Math.min(816 - el.w, absolute ? dx : el.x + dx));
+        let newY = absolute ? dy : el.y + dy;
 
         // Clamp to the page content zone for every element type:
         // top must be at or below PAGE_TOP, bottom must not exceed PAGE_FLOOR.
         newY = Math.max(PAGE_TOP, newY);
-        newY = Math.min(PAGE_FLOOR - el.h, newY);
+        newY = Math.min((page.pageHeight ?? PAGE_HEIGHT) - 40 - el.h, newY);
 
         // Image-specific: also prevent rising above elements already above it.
         // The ceiling is the highest bottom-edge of any element above the image's current top.
@@ -242,14 +245,12 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
     [activePageIndex]
   );
 
+  // Record the pre-gesture document exactly once, even after many pointer moves.
   const commitMove = useCallback(
-    (elementId: string, pageIndex: number = activePageIndex) => {
-      setPages((prev) => {
-        pushHistory(prev);
-        return prev;
-      });
-    },
-    [activePageIndex, pushHistory]
+    (_id: string, _index: number, before: TemplatePage[] = pages) => {
+      pushHistory(before);
+      setPages((current) => [...current]);
+    }, [pages, pushHistory]
   );
 
   /** Live resize — shallow-clones only the affected element. Reflows elements below images. */
@@ -270,6 +271,14 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
         const el = page.elements[elIdx];
         const oldBottom = el.y + el.h;
 
+        if (el.type === "text" || el.type === "custom_variable") {
+          const next = [...prev];
+          const elements = [...page.elements];
+          elements[elIdx] = { ...el, x, w, ...(el.type === "custom_variable" ? { y, h } : {}) };
+          next[pageIndex] = { ...page, elements };
+          return next;
+        }
+
         // Clamp the top edge to the page content zone (applies to all element types).
         let clampedY = Math.max(PAGE_TOP, snapToGrid(y));
 
@@ -286,7 +295,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
         const yDiff = clampedY - Math.max(0, snapToGrid(y));
         // Also clamp h so the element bottom never exceeds PAGE_FLOOR.
         const rawH = Math.max(40, snapToGrid(h) - yDiff);
-        const clampedH = Math.min(rawH, PAGE_FLOOR - clampedY);
+        const clampedH = Math.min(rawH, (page.pageHeight ?? PAGE_HEIGHT) - 40 - clampedY);
         const newEl = {
           ...el,
           w: Math.max(40, snapToGrid(w)),
@@ -317,15 +326,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
     [activePageIndex]
   );
 
-  const commitResize = useCallback(
-    (_elementId: string, _pageIndex: number = activePageIndex) => {
-      setPages((prev) => {
-        pushHistory(prev);
-        return prev;
-      });
-    },
-    [activePageIndex, pushHistory]
-  );
+  const commitResize = commitMove;
 
   const updateElementContent = useCallback(
     (elementId: string, content: string, pageIndex: number = activePageIndex) => {
@@ -341,6 +342,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
           }
         }
         if (!el) return prev;
+        if (el.type === "custom_variable") Object.assign(el, fieldBounds(el, content));
         el.content = content;
         return next;
       });
@@ -365,7 +367,9 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
           }
         }
         if (!el) return prev;
-        el.styles = { ...el.styles, ...styles };
+        const updated = { ...el.styles, ...styles };
+        if (el.type === "custom_variable") Object.assign(el, fieldBounds(el, el.content, updated));
+        el.styles = updated;
         return next;
       });
     },
@@ -399,7 +403,8 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
 
         const el = page.elements[elIdx];
         const oldH = el.h;
-        const newH = Math.max(40, snapToGrid(height));
+        const newH = Math.max(40, Math.ceil(height));
+        if (newH === oldH) return prev;
         const delta = newH - oldH;
 
         // Shallow-clone only affected objects for performance (avoids deep-cloning large images)
@@ -433,6 +438,11 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
           }
         }
         if (!el) return prev;
+        if (el.type === "custom_variable" && !el.variableName && !el.content) {
+          const size = fieldSize(variableName, "", el.styles);
+          el.w = Math.min(size.w, 816 - el.x);
+          el.h = size.h;
+        }
         el.variableName = variableName;
         return next;
       });
@@ -453,6 +463,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
         for (const page of next) {
           for (const el of page.elements) {
             if (el.type === "custom_variable" && el.variableName === variableName) {
+              Object.assign(el, fieldBounds(el, content));
               el.content = content;
               changed = true;
             }
@@ -480,7 +491,7 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
             return el;
           }
           pageChanged = true;
-          return { ...el, content };
+          return { ...el, content, ...fieldBounds(el, content) };
         });
         if (!pageChanged) return page;
         changed = true;

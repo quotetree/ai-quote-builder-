@@ -17,6 +17,7 @@ export const PAGE_VISUAL_WIDTH  = Math.round(PAGE_WIDTH  * PAGE_SCALE); // 669
 export const PAGE_VISUAL_HEIGHT = Math.round(PAGE_HEIGHT * PAGE_SCALE); // 866
 
 interface ProposalPageProps {
+  guides?: { vertical?: number; horizontal?: number };
   page: TemplatePage;
   pageIndex: number;
   isActive: boolean;
@@ -45,6 +46,7 @@ interface ProposalPageProps {
   onDuplicateElement: (id: string) => void;
   onDeleteElement: (id: string) => void;
   onContentChange: (id: string, content: string) => void;
+  onFieldFontSize?: (id: string, size: number) => void;
   onCustomVarSync?: (variableName: string, content: string) => void;
   onHeightChange: (id: string, height: number) => void;
   onInsertAfter: (id: string, anchorX: number, anchorY: number) => void;
@@ -63,6 +65,7 @@ export default function ProposalPage({
   transparent = false,
   noShadow = false,
   selectedElementId,
+  guides,
   overflowedElementIds,
   onAddToNextPage,
   onSelectElement,
@@ -73,6 +76,7 @@ export default function ProposalPage({
   onDuplicateElement,
   onDeleteElement,
   onContentChange,
+  onFieldFontSize,
   onCustomVarSync,
   onHeightChange,
   onInsertAfter,
@@ -149,11 +153,19 @@ export default function ProposalPage({
         </div>
       )}
 
+      {!isReadOnly && guides?.vertical != null && (
+        <div aria-hidden className="absolute inset-y-0 z-50 border-l border-dashed border-emerald-600 pointer-events-none" style={{ left: guides.vertical }} />
+      )}
+      {!isReadOnly && guides?.horizontal != null && (
+        <div aria-hidden className="absolute inset-x-0 z-50 border-t border-dashed border-emerald-600 pointer-events-none" style={{ top: guides.horizontal }} />
+      )}
+
       {/* ── Elements ───────────────────────────────────────────────────── */}
       {page.elements.map((el) => (
         <ProposalElement
           key={el.id}
           element={el}
+          pageHeight={effectiveH}
           isSelected={el.id === selectedElementId}
           isReadOnly={isReadOnly}
           showOverflowWarning={overflowedElementIds?.has(el.id) ?? false}
@@ -162,6 +174,7 @@ export default function ProposalPage({
           onDuplicate={onDuplicateElement}
           onDelete={onDeleteElement}
           onContentChange={onContentChange}
+          onFieldFontSize={onFieldFontSize}
           onCustomVarSync={onCustomVarSync}
           onHeightChange={onHeightChange}
           onInsertAfter={onInsertAfter}

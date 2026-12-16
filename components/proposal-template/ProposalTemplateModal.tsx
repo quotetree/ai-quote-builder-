@@ -1,14 +1,15 @@
 "use client";
 
+import { fieldSize } from "./alignment";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, FileEdit, Link2, Plus, Save, Search, Users, X } from "lucide-react";
+import { AlignHorizontalJustifyCenter, AlignHorizontalJustifyStart, AlignHorizontalJustifyEnd, ArrowRight, CheckCircle2, ChevronDown, Download, ExternalLink, Eye, FileEdit, Link2, ImageIcon, Type, Plus, Save, Search, Users, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useProposalTemplate } from "@/hooks/useProposalTemplate";
 import { downloadProposal } from "@/lib/proposal/downloadProposal";
 import { ElementType, ProposalRecipient, ProposalSignatureStatus, TemplatePage, QUOTE_PLACEHOLDER_ID } from "./proposalTemplateTypes";
-import ProposalPage, { PAGE_HEIGHT } from "./ProposalPage";
+import ProposalPage, { PAGE_HEIGHT, PAGE_WIDTH, PAGE_SCALE } from "./ProposalPage";
 import ProposalEditorToolbar from "./ProposalEditorToolbar";
 import ProposalCanvas from "./ProposalCanvas";
 import ProposalQuickAdd, { QuoteOption } from "./ProposalQuickAdd";
@@ -198,6 +199,7 @@ export default function ProposalTemplateModal({
   const supabase = useMemo(() => createClient(), []);
   const { organizationId, loading: organizationLoading } = useOrganizationRole();
 
+  const [canvasScale, setCanvasScale] = useState(PAGE_SCALE);
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialPreview ? "view" : "editor");
   // The parent updates its count on the first insert. Don't reload over the open editor.
   const [firstDraft] = useState(!!startFromTemplate);
@@ -262,6 +264,7 @@ export default function ProposalTemplateModal({
   // Edit-document confirmation modal
   const [editDocumentModalOpen, setEditDocumentModalOpen] = useState(false);
   // Send / Actions dropdown open state
+  const [preparingLink, setPreparingLink] = useState(false);
   const [sendDropdownOpen, setSendDropdownOpen] = useState(false);
   const sendDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -1497,11 +1500,11 @@ export default function ProposalTemplateModal({
   const handleHeightChange = (id: string, height: number) => {
     // Search every page — avoids a stale activePageIndex/pages closure returning undefined
     let elementY = 0;
+    let pageBottom = PAGE_HEIGHT - 40;
     for (const page of pages) {
       const found = page.elements.find((e) => e.id === id);
-      if (found) { elementY = found.y; break; }
+      if (found) { elementY = found.y; pageBottom = (page.pageHeight ?? PAGE_HEIGHT) - 40; break; }
     }
-    const pageBottom = PAGE_HEIGHT - 40;
     const isOverflowing = height > pageBottom - elementY;
 
     // Cap the stored height so the element never extends past the page in state
@@ -1737,15 +1740,27 @@ export default function ProposalTemplateModal({
                   <>
                     <button
                       onClick={() => setSendDropdownOpen((v) => !v)}
-                      disabled={downloadingPDF || uploading}
+                      aria-expanded={sendDropdownOpen}
+                      disabled={downloadingPDF || uploading || preparingLink}
                       className="flex items-center gap-1.5 text-sm font-semibold text-white bg-[#2d4a2d] hover:bg-[#243d24] disabled:opacity-50 disabled:cursor-not-allowed transition-colors px-3.5 py-1.5 rounded-md"
                     >
-                      Send
+                      {preparingLink ? "Saving…" : downloadingPDF ? "Generating PDF…" : "Send"}
                       <ChevronDown size={12} strokeWidth={2.5} />
                     </button>
 
                     {sendDropdownOpen && (
-                      <div className="absolute right-0 top-full mt-1 z-50 w-44 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl overflow-hidden">
+                      <div className="absolute right-0 top-full mt-1 z-50 w-60 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl overflow-hidden">
+                        <div className="border-b border-gray-100 px-4 py-3 text-xs text-gray-500">
+                          {pages.length} {pages.length === 1 ? "page" : "pages"} · {recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}
+                          <button type="button" className="block mt-1 text-emerald-700 font-medium hover:underline"
+                            onClick={() => {
+                              setSendDropdownOpen(false);
+                              setSelectedElementId(null);
+                              setActiveTab("recipients");
+                            }}>
+                            {recipients.length ? "Review recipients" : "Add recipients"}
+                          </button>
+                        </div>
                         <button
                           onClick={() => {
                             setSendDropdownOpen(false);
@@ -1754,20 +1769,22 @@ export default function ProposalTemplateModal({
                           className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                         >
                           <Download size={14} className="text-gray-400" />
-                          {downloadingPDF ? "Generating…" : "Download"}
+                          {downloadingPDF ? "Generating…" : "Download PDF"}
                         </button>
                         <button
                           onClick={() => {
                             setSendDropdownOpen(false);
+                            setPreparingLink(true);
                             doSilentSave().then((ok) => {
                               if (ok) setShareLinkOpen(true);
                               else toast.error("Save the proposal before sharing.");
-                            });
+                            }).catch(() => toast.error("Unable to save. Please try again."))
+                              .finally(() => setPreparingLink(false));
                           }}
                           className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                         >
                           <Link2 size={14} className="text-gray-400" />
-                          Link
+                          Share signing link
                         </button>
                       </div>
                     )}
@@ -1799,7 +1816,7 @@ export default function ProposalTemplateModal({
             selectedStyles={selectedElement?.styles ?? null}
             onStyleChange={handleStyleChange}
             onFontSizeChange={handleFontSizeChange}
-            commandStates={commandStates}
+            commandStates={selectedElement?.type === "custom_variable" ? undefined : commandStates}
             disabled={isDocumentLocked}
           />
         )}
@@ -1871,6 +1888,7 @@ export default function ProposalTemplateModal({
           ) : (
             <>
               <ProposalCanvas
+                scale={canvasScale}
                 pages={pages}
                 activePageIndex={activePageIndex}
                 selectedElementId={selectedElementId}
@@ -1889,6 +1907,7 @@ export default function ProposalTemplateModal({
                 onContentChange={(id, content) =>
                   updateElementContent(id, content, activePageIndex)
                 }
+                onFieldFontSize={(id, fontSize) => updateElementStyles(id, { fontSize }, activePageIndex)}
                 onCustomVarSync={syncCustomVarContentByName}
                 onVariableNameChange={(id, name) =>
                   updateElementVariableName(id, name, activePageIndex)
@@ -2149,7 +2168,7 @@ export default function ProposalTemplateModal({
         )}
 
         {/* Footer */}
-        <div data-footer className="flex items-center justify-between px-5 py-3 border-t border-gray-200 bg-white flex-shrink-0">
+        <div data-footer className="flex flex-wrap gap-2 items-center justify-between px-3 sm:px-5 py-2 border-t border-gray-200 bg-white flex-shrink-0">
           {/* Add element — hidden while document is locked */}
           {activeTab === "editor" && !isDocumentLocked ? (
             <div className="flex items-center gap-3 relative">
@@ -2169,6 +2188,19 @@ export default function ProposalTemplateModal({
                 Add element
               </button>
 
+              <div className="hidden lg:flex items-center gap-1 border-l pl-2">
+                {([{ type: "text", label: "Text", Icon: Type }, { type: "image", label: "Image", Icon: ImageIcon }] as const).map(({ type, label, Icon }) => (
+                  <button type="button" key={type} title={`Add ${label.toLowerCase()} to this page`}
+                    className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-gray-600 hover:bg-gray-100"
+                    onClick={() => {
+                      setShowQuickAdd(false);
+                      setInsertAfterId(null);
+                      addElement(type, activePageIndex);
+                    }}>
+                    <Icon size={15} />{label}
+                  </button>
+                ))}
+              </div>
               {showQuickAdd && quickAddAnchor && (
                 <ProposalQuickAdd
                   anchorX={quickAddAnchor.x}
@@ -2189,6 +2221,48 @@ export default function ProposalTemplateModal({
             </div>
           ) : (
             <div />
+          )}
+
+          {activeTab === "editor" && !isDocumentLocked && (
+            <div className="flex items-center gap-2 text-xs text-gray-600">
+              {selectedElement && selectedElement.type !== "quote" && (
+                <>
+                  <span className="hidden lg:inline tabular-nums text-gray-500">
+                    X {Math.round(selectedElement.x)} · Y {Math.round(selectedElement.y)} · W {Math.round(selectedElement.w)}
+                  </span>
+                  {selectedElement.type === "custom_variable" && (
+                    <button type="button" className="rounded-md border px-2 py-1.5 text-emerald-800 hover:bg-emerald-50"
+                      onClick={() => {
+                        const { id, x, y, variableName, content, styles } = selectedElement;
+                        const size = fieldSize(variableName ?? "", content ?? "", styles);
+                        const floor = (pages[activePageIndex].pageHeight ?? PAGE_HEIGHT) - 40;
+                        resizeElement(id, Math.min(size.w, PAGE_WIDTH - x), Math.min(size.h, floor - y), x, y, activePageIndex);
+                        commitResize(id, activePageIndex, pages);
+                      }}>Fit to text</button>
+                  )}
+                  <div className="flex rounded-md border border-gray-200 bg-white" role="group" aria-label="Align element on page">
+                    {[
+                      { label: "Align box left", Icon: AlignHorizontalJustifyStart, x: 40 },
+                      { label: "Center box", Icon: AlignHorizontalJustifyCenter, x: (PAGE_WIDTH - selectedElement.w) / 2 },
+                      { label: "Align box right", Icon: AlignHorizontalJustifyEnd, x: PAGE_WIDTH - 40 - selectedElement.w },
+                    ].map(({ label, Icon, x }) => (
+                      <button key={label} type="button" title={label} aria-label={label}
+                        className="p-2 hover:bg-emerald-50 hover:text-emerald-800"
+                        onClick={() => handleAlignImage(selectedElement.id, x)}>
+                        <Icon size={15} />
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <select aria-label="Canvas zoom" title="Canvas zoom" value={canvasScale}
+                className="h-8 rounded-md border border-gray-200 bg-white px-2 tabular-nums"
+                onChange={(event) => setCanvasScale(Number(event.target.value))}>
+                {[0.5, 0.67, PAGE_SCALE, 1, 1.25, 1.5, 2].map((scale) => (
+                  <option key={scale} value={scale}>{Math.round(scale * 100)}%</option>
+                ))}
+              </select>
+            </div>
           )}
 
           <button

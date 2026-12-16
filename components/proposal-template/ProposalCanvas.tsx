@@ -1,22 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { alignBox, resizeWidth } from "./alignment";
 import { ProposalRecipient, ResizeHandle, TemplatePage } from "./proposalTemplateTypes";
 import { QuoteWithProfile } from "./QuoteBlock";
 import ProposalPage, {
   PAGE_HEIGHT,
   PAGE_SCALE,
-  PAGE_VISUAL_HEIGHT,
-  PAGE_VISUAL_WIDTH,
   PAGE_WIDTH,
 } from "./ProposalPage";
 import ProposalPageSeparator from "./ProposalPageSeparator";
 
 interface DragState {
+  before: TemplatePage[];
+  page: number;
+  startX: number;
+  startY: number;
+  moved: boolean;
   elementId: string;
 }
 
 interface ResizeState {
+  before: TemplatePage[];
+  page: number;
+  moved: boolean;
   elementId: string;
   handle: ResizeHandle;
   startClientX: number;
@@ -25,6 +32,7 @@ interface ResizeState {
 }
 
 interface ProposalCanvasProps {
+  scale?: number;
   pages: TemplatePage[];
   activePageIndex: number;
   selectedElementId: string | null;
@@ -33,14 +41,15 @@ interface ProposalCanvasProps {
   onAddToNextPage?: (elementId: string) => void;
   onSelectElement: (id: string) => void;
   onDeselectElement: () => void;
-  onMoveElement: (elementId: string, dx: number, dy: number, pageIndex: number) => void;
-  onCommitMove: (elementId: string, pageIndex: number) => void;
+  onMoveElement: (elementId: string, dx: number, dy: number, pageIndex: number, absolute?: boolean) => void;
+  onCommitMove: (elementId: string, pageIndex: number, before: TemplatePage[]) => void;
   onResizeElement: (id: string, w: number, h: number, x: number, y: number, pageIndex: number) => void;
-  onCommitResize: (id: string, pageIndex: number) => void;
+  onCommitResize: (id: string, pageIndex: number, before: TemplatePage[]) => void;
   onAlignImage: (id: string, targetX: number) => void;
   onDuplicateElement: (id: string) => void;
   onDeleteElement: (id: string) => void;
   onContentChange: (id: string, content: string) => void;
+  onFieldFontSize?: (id: string, size: number) => void;
   onCustomVarSync?: (variableName: string, content: string) => void;
   onHeightChange: (id: string, height: number) => void;
   onInsertAfter: (id: string, anchorX: number, anchorY: number) => void;
@@ -61,6 +70,7 @@ interface ProposalCanvasProps {
 
 export default function ProposalCanvas({
   pages,
+  scale = PAGE_SCALE,
   activePageIndex,
   selectedElementId,
   isReadOnly = false,
@@ -76,6 +86,7 @@ export default function ProposalCanvas({
   onDuplicateElement,
   onDeleteElement,
   onContentChange,
+  onFieldFontSize,
   onCustomVarSync,
   onHeightChange,
   onInsertAfter,
@@ -93,17 +104,16 @@ export default function ProposalCanvas({
   onChangeQuotePage,
 }: ProposalCanvasProps) {
   const dragRef = useRef<DragState | null>(null);
-  const lastPos = useRef<{ x: number; y: number } | null>(null);
+  const [guides, setGuides] = useState<{ page: number; vertical?: number; horizontal?: number }>();
   const resizeDragRef = useRef<ResizeState | null>(null);
   // One ref per page — used to scroll the canvas to the active page
   const pageRefsMap = useRef<Map<number, HTMLDivElement | null>>(new Map());
 
   const handleMoveStart = useCallback(
     (elementId: string, startX: number, startY: number) => {
-      dragRef.current = { elementId };
-      lastPos.current = { x: startX, y: startY };
-    },
-    []
+      const page = pages.findIndex((p) => p.elements.some((el) => el.id === elementId));
+      if (page >= 0) dragRef.current = { elementId, page, startX, startY, before: pages, moved: false };
+    }, [pages]
   );
 
   const handleResizeStart = useCallback(
@@ -114,15 +124,16 @@ export default function ProposalCanvas({
       clientY: number,
       startEl: { x: number; y: number; w: number; h: number }
     ) => {
-      resizeDragRef.current = { elementId, handle, startClientX: clientX, startClientY: clientY, startEl };
+      const page = pages.findIndex((p) => p.elements.some((el) => el.id === elementId));
+      if (page >= 0) resizeDragRef.current = { elementId, handle, startClientX: clientX, startClientY: clientY, startEl, before: pages, page, moved: false };
     },
-    []
+    [pages]
   );
 
   // Scroll to the active page whenever it changes (e.g. clicked from field manager)
   useEffect(() => {
     const el = pageRefsMap.current.get(activePageIndex);
-    if (el) {
+    if (el && !dragRef.current && !resizeDragRef.current) {
       el.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [activePageIndex]);
@@ -133,6 +144,7 @@ export default function ProposalCanvas({
   useEffect(() => {
     if (!selectedElementId) return;
     const timer = setTimeout(() => {
+      if (dragRef.current || resizeDragRef.current) return;
       const el = document.querySelector(`[data-element-id="${selectedElementId}"]`);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }, 120);
@@ -142,17 +154,38 @@ export default function ProposalCanvas({
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
       // --- Move ---
-      if (dragRef.current && lastPos.current) {
-        const dx = (e.clientX - lastPos.current.x) / PAGE_SCALE;
-        const dy = (e.clientY - lastPos.current.y) / PAGE_SCALE;
-        lastPos.current = { x: e.clientX, y: e.clientY };
-        onMoveElement(dragRef.current.elementId, dx, dy, activePageIndex);
+      const drag = dragRef.current;
+      if (drag) {
+        const dx = e.clientX - drag.startX;
+        const dy = e.clientY - drag.startY;
+        if (!drag.moved && Math.hypot(dx, dy) < 2) return;
+        const page = drag.before[drag.page];
+        const box = page.elements.find((item) => item.id === drag.elementId)!;
+        const target = alignBox(box, page.elements, PAGE_WIDTH, page.pageHeight ?? PAGE_HEIGHT,
+          dx / scale, dy / scale, scale, e.altKey, e.shiftKey);
+        drag.moved = true;
+        setGuides({ page: drag.page, vertical: target.vertical, horizontal: target.horizontal });
+        onMoveElement(box.id, target.x, target.y, drag.page, true);
       }
-      // --- Resize (corners only) ---
       if (resizeDragRef.current) {
-        const { elementId, handle, startClientX, startClientY, startEl } = resizeDragRef.current;
-        const rawDx = (e.clientX - startClientX) / PAGE_SCALE;
-        const rawDy = (e.clientY - startClientY) / PAGE_SCALE;
+        const gesture = resizeDragRef.current;
+        const { elementId, handle, startClientX, startClientY, startEl } = gesture;
+        const rawDx = (e.clientX - startClientX) / scale;
+        const rawDy = (e.clientY - startClientY) / scale;
+        gesture.moved = true;
+        if (startEl.elementType === "text" || startEl.elementType === "custom_variable") {
+          const { x, w } = resizeWidth(startEl, handle === "nw" || handle === "sw" || handle === "w", rawDx, PAGE_WIDTH);
+          let y = startEl.y;
+          let h = startEl.h;
+          if (startEl.elementType === "custom_variable" && handle !== "w" && handle !== "e") {
+            const top = handle === "nw" || handle === "ne";
+            const floor = (gesture.before[gesture.page].pageHeight ?? PAGE_HEIGHT) - 40;
+            h = Math.min(top ? y + h - 32 : floor - y, Math.max(16, Math.round(h + (top ? -rawDy : rawDy))));
+            if (top) y += startEl.h - h;
+          }
+          onResizeElement(elementId, w, h, x, y, gesture.page);
+          return;
+        }
         const freeResize = startEl.elementType !== "image";
 
         let newW: number;
@@ -180,32 +213,48 @@ export default function ProposalCanvas({
           if (handle === "nw" || handle === "ne") newY = startEl.y + startEl.h - newH;
         }
 
-        onResizeElement(elementId, newW, newH, Math.max(0, newX), Math.max(0, newY), activePageIndex);
+        onResizeElement(elementId, newW, newH, Math.max(0, newX), Math.max(0, newY), gesture.page);
       }
     };
 
     const onMouseUp = () => {
-      if (dragRef.current) {
-        onCommitMove(dragRef.current.elementId, activePageIndex);
-        dragRef.current = null;
-        lastPos.current = null;
-      }
-      if (resizeDragRef.current) {
-        onCommitResize(resizeDragRef.current.elementId, activePageIndex);
-        resizeDragRef.current = null;
-      }
+      const drag = dragRef.current;
+      const resize = resizeDragRef.current;
+      if (drag?.moved) onCommitMove(drag.elementId, drag.page, drag.before);
+      if (resize?.moved) onCommitResize(resize.elementId, resize.page, resize.before);
+      dragRef.current = resizeDragRef.current = null;
+      setGuides(undefined);
     };
 
+    window.addEventListener("blur", onMouseUp);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     return () => {
+      window.removeEventListener("blur", onMouseUp);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [activePageIndex, onMoveElement, onCommitMove, onResizeElement, onCommitResize]);
+  }, [scale, activePageIndex, onMoveElement, onCommitMove, onResizeElement, onCommitResize]);
 
   return (
     <div
+      onKeyDown={(event) => {
+        if (isReadOnly || !selectedElementId || event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target as HTMLElement;
+        if (event.key === "Escape" && target.isContentEditable) {
+          target.closest("[data-element-id]")?.querySelector<HTMLButtonElement>("[data-move]")?.focus();
+          return;
+        }
+        if (!target.closest("[data-move]")) return;
+        const step = event.shiftKey ? 10 : 1;
+        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        if (!dx && !dy) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onMoveElement(selectedElementId, dx, dy, activePageIndex);
+        onCommitMove(selectedElementId, activePageIndex, pages);
+      }}
       className="flex-1 overflow-auto bg-gray-100 flex flex-col py-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onDeselectElement();
@@ -247,7 +296,7 @@ export default function ProposalCanvas({
           {/* Page wrapper — sized to visual dimensions so no dead space below */}
           {(() => {
             const ph  = page.pageHeight ?? PAGE_HEIGHT;
-            const pvh = Math.round(ph * PAGE_SCALE);
+            const pvh = Math.round(ph * scale);
 
             // ── Background-image pages (uploaded images / PDF pages) ──────────
             // width=100% + height=auto preserves aspect ratio — no distortion,
@@ -257,7 +306,7 @@ export default function ProposalCanvas({
               return (
                 <div
                   className="mx-auto shadow-lg relative bg-white"
-                  style={{ width: PAGE_VISUAL_WIDTH }}
+                  style={{ width: Math.round(PAGE_WIDTH * scale) }}
                   onMouseDown={() => {
                     if (!isReadOnly) onSetActivePage?.(idx);
                   }}
@@ -312,12 +361,12 @@ export default function ProposalCanvas({
                         left: 0,
                         width: PAGE_WIDTH,
                         height: ph,
-                        transform: `scale(${PAGE_SCALE})`,
+                        transform: `scale(${scale})`,
                         transformOrigin: "top left",
                         pointerEvents: isReadOnly ? "none" : "auto",
                       }}
                     >
-                      <ProposalPage
+                      <ProposalPage guides={guides?.page === idx ? guides : undefined}
                         page={page}
                         pageIndex={idx}
                         isActive={isActiveBgPage}
@@ -335,6 +384,7 @@ export default function ProposalCanvas({
                         onDuplicateElement={onDuplicateElement}
                         onDeleteElement={onDeleteElement}
                         onContentChange={onContentChange}
+                        onFieldFontSize={onFieldFontSize}
                         onCustomVarSync={onCustomVarSync}
                         onHeightChange={onHeightChange}
                         onInsertAfter={onInsertAfter}
@@ -357,17 +407,17 @@ export default function ProposalCanvas({
             return (
               <div
                 className="mx-auto overflow-visible"
-                style={{ width: PAGE_VISUAL_WIDTH, height: pvh }}
+                style={{ width: Math.round(PAGE_WIDTH * scale), height: pvh }}
               >
                 <div
                   style={{
                     width: PAGE_WIDTH,
                     height: ph,
-                    transform: `scale(${PAGE_SCALE})`,
+                    transform: `scale(${scale})`,
                     transformOrigin: "top left",
                   }}
                 >
-                  <ProposalPage
+                  <ProposalPage guides={guides?.page === idx ? guides : undefined}
                     page={page}
                     pageIndex={idx}
                     isActive={idx === activePageIndex}
@@ -384,6 +434,7 @@ export default function ProposalCanvas({
                     onDuplicateElement={onDuplicateElement}
                     onDeleteElement={onDeleteElement}
                     onContentChange={onContentChange}
+                    onFieldFontSize={onFieldFontSize}
                     onCustomVarSync={onCustomVarSync}
                     onHeightChange={onHeightChange}
                     onInsertAfter={onInsertAfter}
