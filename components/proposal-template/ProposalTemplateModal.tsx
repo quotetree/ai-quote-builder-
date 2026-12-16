@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useProposalTemplate } from "@/hooks/useProposalTemplate";
 import { downloadProposal } from "@/lib/proposal/downloadProposal";
-import { ElementType, ProposalRecipient, ProposalSignatureStatus, TemplatePage, QUOTE_PLACEHOLDER_ID } from "./proposalTemplateTypes";
+import { cloneProposalPagesForQuote, ElementType, ProposalRecipient, ProposalSignatureStatus, TemplatePage, QUOTE_PLACEHOLDER_ID } from "./proposalTemplateTypes";
 import ProposalPage, { PAGE_HEIGHT, PAGE_WIDTH, PAGE_SCALE } from "./ProposalPage";
 import ProposalEditorToolbar from "./ProposalEditorToolbar";
 import ProposalCanvas from "./ProposalCanvas";
@@ -124,32 +124,6 @@ function proposalHasContent(pages: TemplatePage[]): boolean {
       Boolean(p.backgroundImage) ||
       (Array.isArray(p.elements) && p.elements.length > 0)
   );
-}
-
-/** Deep-clone proposal pages from another quote, remapping quote-linked pages to the target quote. */
-function cloneProposalPagesForQuote(
-  pages: TemplatePage[],
-  sourceQuoteId: string,
-  targetQuoteName: string,
-  targetQuoteNumber: string
-): TemplatePage[] {
-  return pages.map((page) => {
-    const remapQuote =
-      page.quoteId === sourceQuoteId || page.quoteId === QUOTE_PLACEHOLDER_ID;
-    return {
-      ...page,
-      id: crypto.randomUUID(),
-      elements: page.elements.map((el) => ({ ...el, id: crypto.randomUUID() })),
-      ...(remapQuote
-        ? {
-            // The old quote's background must be rendered again for the new quote.
-            quoteId: QUOTE_PLACEHOLDER_ID,
-            quoteName: targetQuoteName,
-            quoteNumber: targetQuoteNumber,
-          }
-        : {}),
-    };
-  });
 }
 
 export interface ProposalAutoSaveStatus {
@@ -491,22 +465,20 @@ export default function ProposalTemplateModal({
         if (firstDraft) {
           // Delay insert and any metered quote PDF rendering until the first Save.
           deferAutosave = true;
-          const { data, error } = await supabase.from("proposal_templates")
-            .select("pages").eq("organization_id", organizationId).maybeSingle();
-          if (error) throw error;
-          if (!mounted) return;
-          let seed: TemplatePage[] = Array.isArray(data?.pages) ? data.pages : [];
+          draftEdited.current = false;
+          let seed: TemplatePage[] = [];
+          setRecipients([]);
           if (draftKey) {
             try {
               const local = JSON.parse(sessionStorage.getItem(draftKey) ?? "null");
-              if (Array.isArray(local?.pages)) {
+              if (Array.isArray(local?.pages) && local.pages.length) {
                 seed = local.pages;
                 draftEdited.current = true;
               }
               if (Array.isArray(local?.recipients)) setRecipients(local.recipients);
             } catch { /* Storage is optional. */ }
           }
-          if (quoteId && !draftEdited.current) setShowProposalGenerator(true);
+          setShowProposalGenerator(!draftEdited.current);
           resetPages(seed);
           recipientsLoadedRef.current = true;
           pagesLoadedRef.current = true;
@@ -646,7 +618,7 @@ export default function ProposalTemplateModal({
   // A project can exist before its first quote. Keep the draft through a trip
   // to Drive and through quote selection, without modifying proposal_templates.
   useEffect(() => {
-    if (!draftKey || !isProjectDraft || initializing || loadFailed || !pagesLoadedRef.current) return;
+    if (!draftKey || !isProjectDraft || showProposalGenerator || initializing || loadFailed || !pagesLoadedRef.current) return;
     // Simply viewing the template must not pin an old copy if Personalization changes.
     if (canUndo || recipients.length) draftEdited.current = true;
     if (!draftEdited.current) return;
@@ -655,7 +627,7 @@ export default function ProposalTemplateModal({
     } catch {
       toast.error("Draft storage is unavailable. Save before leaving.", { id: "proposal-storage" });
     }
-  }, [draftKey, isProjectDraft, initializing, loadFailed, pages, recipients, canUndo]);
+  }, [draftKey, isProjectDraft, showProposalGenerator, initializing, loadFailed, pages, recipients, canUndo]);
 
   const persistQuoteProposal = useCallback(
     async (
@@ -704,8 +676,16 @@ export default function ProposalTemplateModal({
     [quoteId, organizationId, templateId, supabase, draftKey]
   );
 
+  const startLocalDraft = useCallback((seed: TemplatePage[]) => {
+    draftEdited.current = true;
+    autoFilledIdsRef.current.clear();
+    resetPages(seed);
+    setProposalSaved(false);
+    setShowProposalGenerator(false);
+  }, [resetPages]);
+
   const applyOrgTemplateSeed = useCallback(async () => {
-    if (!quoteId || !organizationId) return;
+    if ((!quoteId && !isProjectDraft) || !organizationId) return;
     setInitializing(true);
     try {
       const { data: orgTpl, error } = await supabase
@@ -715,6 +695,8 @@ export default function ProposalTemplateModal({
         .maybeSingle();
       if (error) throw error;
       const seedPages: TemplatePage[] = Array.isArray(orgTpl?.pages) ? orgTpl!.pages : [];
+
+      if (!quoteId) return startLocalDraft(seedPages);
 
       const { data: q } = await supabase
         .from("quotes")
@@ -757,22 +739,28 @@ export default function ProposalTemplateModal({
     } finally {
       setInitializing(false);
     }
-  }, [quoteId, organizationId, supabase, resetPages, persistQuoteProposal, recipients]);
+  }, [quoteId, organizationId, supabase, resetPages, persistQuoteProposal, recipients, isProjectDraft, startLocalDraft]);
 
   const applyFromExistingProposal = useCallback(
     async (sourceProposalId: string) => {
-      if (!quoteId || !organizationId) return;
+      if ((!quoteId && !isProjectDraft) || !organizationId) return;
       setInitializing(true);
       try {
         const { data: source, error } = await supabase
           .from("quote_proposals")
           .select("pages, quote_id, quotes(quote_number, quote_name)")
+          .eq("organization_id", organizationId)
           .eq("id", sourceProposalId)
           .single();
         if (error || !source) throw error ?? new Error("Proposal not found");
 
         const sourcePages: TemplatePage[] = Array.isArray(source.pages) ? source.pages : [];
-        const sourceQuoteId = source.quote_id as string;
+
+
+        if (!quoteId) {
+          const seed = cloneProposalPagesForQuote(sourcePages, "", "");
+          return startLocalDraft(clearStandardFieldContent(seed));
+        }
 
         const { data: targetQ } = await supabase
           .from("quotes")
@@ -786,7 +774,6 @@ export default function ProposalTemplateModal({
         let cloned = clearStandardFieldContent(
           cloneProposalPagesForQuote(
             sourcePages,
-            sourceQuoteId,
             targetQ.quote_name ?? "",
             targetQ.quote_number ?? ""
           )
@@ -834,7 +821,7 @@ export default function ProposalTemplateModal({
         setInitializing(false);
       }
     },
-    [quoteId, organizationId, supabase, resetPages, persistQuoteProposal, recipients]
+    [quoteId, organizationId, supabase, resetPages, persistQuoteProposal, recipients, isProjectDraft, startLocalDraft]
   );
 
   // Fill project name for current quote when not returned from the quotes join
@@ -860,17 +847,19 @@ export default function ProposalTemplateModal({
 
   // Load org proposals for the first-time generator picker
   useEffect(() => {
-    if (!showProposalGenerator || !organizationId || !quoteId) return;
+    if (!showProposalGenerator || !organizationId) return;
     let mounted = true;
     (async () => {
       setLoadingOrgProposals(true);
       try {
-        const { data } = await supabase
+        let query = supabase
           .from("quote_proposals")
           .select("id, quote_id, quotes!inner(quote_number, quote_name, projects(project_name))")
           .eq("organization_id", organizationId)
-          .neq("quote_id", quoteId)
           .order("updated_at", { ascending: false });
+        if (quoteId) query = query.neq("quote_id", quoteId);
+        const { data, error } = await query;
+        if (error) throw error;
         if (mounted && data) {
           setOrgProposals(
             data.map((row) => {
@@ -889,7 +878,7 @@ export default function ProposalTemplateModal({
           );
         }
       } catch (err) {
-        console.warn("[org proposals]", err);
+        if (mounted) toast.error("Could not load previous proposals. Try again.");
       } finally {
         if (mounted) setLoadingOrgProposals(false);
       }
@@ -1640,11 +1629,11 @@ export default function ProposalTemplateModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {inline && isProjectDraft && quoteId && !initializing && (
+            {inline && isProjectDraft && !initializing && (
               <button className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-gray-50"
                 disabled={loading || uploading || loadFailed}
                 onClick={() => {
-                  if (canUndo && !confirm("Choosing a template will replace your draft pages. Continue?")) return;
+                  if ((canUndo || draftEdited.current) && !confirm("Choosing a template will replace your draft pages. Continue?")) return;
                   setShowProposalGenerator(true);
                 }}>Choose template</button>
             )}
@@ -2121,7 +2110,7 @@ export default function ProposalTemplateModal({
         )}
 
         {/* First-time proposal generator */}
-        {showProposalGenerator && quoteId && (
+        {showProposalGenerator && (quoteId || isProjectDraft) && (
           <ProposalGeneratorModal
             currentProjectName={currentQuoteMeta?.project_name}
             currentQuoteName={currentQuoteMeta?.quote_name ?? quoteName}
@@ -2130,7 +2119,7 @@ export default function ProposalTemplateModal({
             onUseOrgTemplate={() => void applyOrgTemplateSeed()}
             onSelectProposal={(id) => void applyFromExistingProposal(id)}
             onClose={() => {
-              if (!templateId && !isProjectDraft) {
+              if (!templateId && (!isProjectDraft || !draftEdited.current)) {
                 onClose();
               } else {
                 setShowProposalGenerator(false);

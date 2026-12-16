@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ProjectSpreadsheet } from "@/types/database";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, Eye, FileText, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -26,6 +26,7 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
 }) {
   const supabase = useMemo(() => createClient(), []);
   const params = useSearchParams();
+  const router = useRouter();
   const [quotes, setQuotes] = useState<ProjectQuote[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -237,7 +238,7 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
                   : q) ?? null);
               }}
               onAutoSaveStatusChange={setSave}
-              onClose={showHome}
+              onClose={saved.length ? showHome : () => router.push(drive)}
             />
           </div>
         </>

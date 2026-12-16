@@ -127,3 +127,33 @@ export type ProposalSignatureStatus =
   | "declined"
   | "expired"
   | "failed";
+
+/** Deep-clone proposal pages from another quote, remapping quote-linked pages to the target quote. */
+export function cloneProposalPagesForQuote(
+  pages: TemplatePage[],
+  targetQuoteName: string,
+  targetQuoteNumber: string
+): TemplatePage[] {
+  return pages.map((page) => {
+    const remapQuote = Boolean(page.quoteId);
+    return {
+      ...page,
+      id: crypto.randomUUID(),
+      elements: page.elements.map((el) => ({
+        ...el, id: crypto.randomUUID(),
+        ...(el.type === "quote" ? { content: "" } : {}),
+        ...(["signature", "initial", "date", "checkbox"].includes(el.type)
+          ? { variableName: undefined, content: "" } : {}),
+      })),
+      ...(remapQuote
+        ? {
+            // The old quote's background must be rendered again for the new quote.
+            backgroundImage: undefined,
+            quoteId: QUOTE_PLACEHOLDER_ID,
+            quoteName: targetQuoteName,
+            quoteNumber: targetQuoteNumber,
+          }
+        : {}),
+    };
+  });
+}

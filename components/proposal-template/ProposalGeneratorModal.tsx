@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FileText, Plus, Search, X } from "lucide-react";
 
 export interface ProposalOption {
@@ -29,6 +29,13 @@ export default function ProposalGeneratorModal({
   onSelectProposal,
   onClose,
 }: ProposalGeneratorModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    node?.querySelector("input")?.focus();
+    return () => node?.close();
+  }, []);
   const [search, setSearch] = useState("");
 
   const filtered = useMemo(() => {
@@ -42,7 +49,9 @@ export default function ProposalGeneratorModal({
   }, [proposals, search]);
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4">
+    <dialog ref={dialog} aria-label="Proposal Generator"
+      className="m-auto rounded-xl bg-transparent p-0 shadow-2xl backdrop:bg-black/40"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <div
         className="bg-white rounded-xl shadow-2xl w-80 max-h-[70vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -118,6 +127,6 @@ export default function ProposalGeneratorModal({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
