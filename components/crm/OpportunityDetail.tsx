@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { Check, ExternalLink, FolderPlus, Mail, Phone, Trash2 } from "lucide-react";
@@ -32,6 +33,40 @@ import {
   text,
 } from "@/components/crm/ui";
 import { contactDisplayName, formatDate, formatDateTime, formatMoney } from "@/lib/crm/constants";
+
+function ProjectAddress({ projectId }: { projectId: string }) {
+  const [address, setAddress] = useState<string | null>();
+  const [failed, setFailed] = useState(false);
+  const [supabase] = useState(() => createClient());
+
+  useEffect(() => {
+    let active = true;
+    void supabase.from("projects").select("installation_address").eq("id", projectId).single()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setFailed(true);
+        else setAddress(data.installation_address ?? null);
+      });
+    return () => { active = false; };
+  }, [projectId, supabase]);
+
+  if (address === undefined) {
+    return <DetailRow label="Installation Address">{failed ? "Address unavailable" : "Loading…"}</DetailRow>;
+  }
+  return (
+    <EditableField
+      label="Installation Address"
+      type="textarea"
+      value={address}
+      onSave={async (value) => {
+        const { error } = await supabase.from("projects").update({ installation_address: value })
+          .eq("id", projectId).select("id").single();
+        if (error) throw new Error("Could not save the installation address.");
+        setAddress(value);
+      }}
+    />
+  );
+}
 
 export default function OpportunityDetail() {
   const { id } = useParams<{ id: string }>();
@@ -131,7 +166,6 @@ export default function OpportunityDetail() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Projects", href: "/crm" }, { label: opp.name }]}
         title={opp.name}
         badges={<Pill tone={statusTone}>{opp.status === "open" ? "Open" : opp.status === "won" ? "Won" : "Lost"}</Pill>}
         subtitle={
@@ -215,14 +249,24 @@ export default function OpportunityDetail() {
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
         {/* Left column */}
         <div className="space-y-4 min-w-0">
-          <DetailCard title="Project details">
-            <DetailSection title="Deal">
+          <DetailCard key={opp.id} title="Project details">
+            <DetailSection entity="opportunity" title="Deal" section="deal" record={opp} onSaveFields={(custom_fields) => updateOpportunity(opp.id, { custom_fields })}>
               <EditableField
                 label="Name"
                 value={opp.name}
                 required
                 onSave={(v) => updateOpportunity(opp.id, { name: v ?? opp.name })}
               />
+              {opp.project_id ? (
+                <ProjectAddress key={opp.project_id} projectId={opp.project_id} />
+              ) : opp.installation_address !== undefined && (
+                <EditableField
+                  label="Installation Address"
+                  type="textarea"
+                  value={opp.installation_address ?? null}
+                  onSave={(v) => updateOpportunity(opp.id, { installation_address: v })}
+                />
+              )}
               <EditableField
                 label="Amount"
                 type="number"
@@ -253,7 +297,7 @@ export default function OpportunityDetail() {
                 }}
               />
             </DetailSection>
-            <DetailSection title="Relationships">
+            <DetailSection entity="opportunity" title="Relationships" section="relationships" record={opp} onSaveFields={(custom_fields) => updateOpportunity(opp.id, { custom_fields })}>
               <DetailRow label="Account">
                 <SearchSelect
                   inline
@@ -297,14 +341,6 @@ export default function OpportunityDetail() {
               <DetailRow label="Created">
                 <StaticValue>{formatDateTime(opp.created_at)}</StaticValue>
               </DetailRow>
-            </DetailSection>
-            <DetailSection title="Notes">
-              <EditableField
-                label="Notes"
-                type="textarea"
-                value={opp.notes}
-                onSave={(v) => updateOpportunity(opp.id, { notes: v })}
-              />
             </DetailSection>
           </DetailCard>
 

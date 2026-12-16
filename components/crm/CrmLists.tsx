@@ -73,7 +73,32 @@ interface Column {
   className?: string;
 }
 
+type SortColumn<T> = Column & { read: (row: T) => string | number | null | undefined };
+type HeaderSort = { label: string; descending: boolean };
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function useSortedPage<T>(rows: T[], columns: SortColumn<T>[]) {
+  const [sort, setSort] = useState<HeaderSort>();
+  const column = columns.find((c) => c.label === sort?.label);
+  const sorted = column ? [...rows].sort((a, b) => {
+    const x = column.read(a);
+    const y = column.read(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    const diff = typeof x === "number" && typeof y === "number"
+      ? x - y : collator.compare(String(x), String(y));
+    return sort?.descending ? -diff : diff;
+  }) : rows;
+  const paged = usePaged(sorted);
+  function onSort(label: string) {
+    setSort({ label, descending: sort?.label === label && !sort.descending });
+    paged.setPage(0);
+  }
+  return { ...paged, headers: { columns, sort, onSort } };
+}
+
 function TableShell({
+  sort,
+  onSort,
   columns,
   empty,
   isEmpty,
@@ -81,6 +106,8 @@ function TableShell({
   pager,
 }: {
   columns: Column[];
+  sort?: HeaderSort;
+  onSort?: (label: string) => void;
   empty: { icon: typeof Target; title: string; description: string };
   isEmpty: boolean;
   children: React.ReactNode;
@@ -95,9 +122,18 @@ function TableShell({
               {columns.map((c) => (
                 <th
                   key={c.label}
+                  aria-sort={sort?.label === c.label ? (sort.descending ? "descending" : "ascending") : undefined}
                   className={`px-3 first:pl-4 last:pr-4 whitespace-nowrap font-medium ${c.align === "right" ? "text-right" : ""} ${c.className ?? ""}`}
                 >
-                  {c.label}
+                  {onSort ? (
+                    <button type="button" onClick={() => onSort(c.label)}
+                      className="w-full h-9 text-inherit hover:text-gray-950" style={{ textAlign: "inherit" }}>
+                      {c.label}
+                      <span aria-hidden="true" className="inline-block w-4 text-center text-sm">
+                        {sort?.label === c.label && (sort.descending ? "↓" : "↑")}
+                      </span>
+                    </button>
+                  ) : c.label}
                 </th>
               ))}
             </tr>
@@ -182,8 +218,7 @@ export function OpportunityTable({ rows }: { rows: CrmOpportunity[] }) {
 
 export function AccountTable({ rows }: { rows: CrmAccount[] }) {
   const router = useRouter();
-  const { contacts, opportunities } = useCrm();
-  const { page, setPage, pageCount, visible, total } = usePaged(rows);
+  const { contacts, opportunities, ownerName } = useCrm();
 
   const counts = useMemo(() => {
     const c = new Map<string, number>();
@@ -193,17 +228,20 @@ export function AccountTable({ rows }: { rows: CrmAccount[] }) {
     return { contacts: c, opportunities: o };
   }, [contacts, opportunities]);
 
+  const { page, setPage, pageCount, visible, total, headers } = useSortedPage(rows, [
+    { label: "Account", read: (a) => a.name },
+    { label: "Type", read: (a) => labelFor(ACCOUNT_TYPES, a.type) },
+    { label: "Industry", read: (a) => a.industry },
+    { label: "Phone", read: (a) => a.phone },
+    { label: "Contacts", align: "right", read: (a) => counts.contacts.get(a.id) ?? 0 },
+    { label: "Projects", align: "right", read: (a) => counts.opportunities.get(a.id) ?? 0 },
+    { label: "Owner", read: (a) => a.owner_id ? ownerName(a.owner_id) : "Unassigned" },
+    { label: "Created", read: (a) => Date.parse(a.created_at) },
+  ]);
+
   return (
     <TableShell
-      columns={[
-        { label: "Account" },
-        { label: "Type" },
-        { label: "Industry" },
-        { label: "Phone" },
-        { label: "Contacts", align: "right" },
-        { label: "Projects", align: "right" },
-        { label: "Owner" },
-      ]}
+      {...headers}
       isEmpty={rows.length === 0}
       empty={{ icon: Building2, title: "No accounts found", description: "Create an account or import a CSV to get started." }}
       pager={<Pager page={page} pageCount={pageCount} total={total} onPage={setPage} />}
@@ -223,6 +261,7 @@ export function AccountTable({ rows }: { rows: CrmAccount[] }) {
           <td className={cell}>
             <OwnerCell id={a.owner_id} />
           </td>
+          <td className={cell}>{formatDate(a.created_at)}</td>
         </tr>
       ))}
     </TableShell>
@@ -231,19 +270,21 @@ export function AccountTable({ rows }: { rows: CrmAccount[] }) {
 
 export function ContactTable({ rows }: { rows: CrmContact[] }) {
   const router = useRouter();
-  const { accountById } = useCrm();
-  const { page, setPage, pageCount, visible, total } = usePaged(rows);
+  const { accountById, ownerName } = useCrm();
+
+  const { page, setPage, pageCount, visible, total, headers } = useSortedPage(rows, [
+    { label: "Contact", read: (c) => contactDisplayName(c) },
+    { label: "Title", read: (c) => c.title },
+    { label: "Account", read: (c) => accountById(c.account_id)?.name },
+    { label: "Email", read: (c) => c.email },
+    { label: "Phone", read: (c) => c.phone || c.mobile },
+    { label: "Owner", read: (c) => c.owner_id ? ownerName(c.owner_id) : "Unassigned" },
+    { label: "Created", read: (c) => Date.parse(c.created_at) },
+  ]);
 
   return (
     <TableShell
-      columns={[
-        { label: "Contact" },
-        { label: "Title" },
-        { label: "Account" },
-        { label: "Email" },
-        { label: "Phone" },
-        { label: "Owner" },
-      ]}
+      {...headers}
       isEmpty={rows.length === 0}
       empty={{ icon: Contact, title: "No contacts found", description: "Create a contact or import a CSV to get started." }}
       pager={<Pager page={page} pageCount={pageCount} total={total} onPage={setPage} />}
@@ -262,6 +303,7 @@ export function ContactTable({ rows }: { rows: CrmContact[] }) {
           <td className={cell}>
             <OwnerCell id={c.owner_id} />
           </td>
+          <td className={cell}>{formatDate(c.created_at)}</td>
         </tr>
       ))}
     </TableShell>

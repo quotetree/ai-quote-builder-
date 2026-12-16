@@ -536,7 +536,7 @@ export function CrmProvider({ children }: { children: React.ReactNode }) {
           product_families: [],
           client_company: blankToNull(account?.name),
           client_name: blankToNull(contact ? contactDisplayName(contact) : null),
-          installation_address: blankToNull(account?.shipping_address ?? account?.billing_address),
+          installation_address: blankToNull(opportunity.installation_address ?? account?.shipping_address ?? account?.billing_address),
         })
         .select("id")
         .single();

@@ -14,7 +14,7 @@ import {
 
 const TEMPLATES: Record<ImportKind, string> = {
   accounts: "Account Name,Website,Industry,Phone,Address,Type,Source,Notes\nAcme Corp,https://acme.com,Manufacturing,555-0100,\"1 Main St, Springfield\",customer,Referral,Great client\n",
-  contacts: "First Name,Last Name,Title,Account,Email,Phone,Mobile,Role,Source,Notes\nJane,Smith,Facilities Manager,Acme Corp,jane@acme.com,555-0101,555-0102,decision_maker,Referral,\n",
+  contacts: "First Name,Last Name,Title,Account,Email,Phone,Mobile,Source,Notes\nJane,Smith,Facilities Manager,Acme Corp,jane@acme.com,555-0101,555-0102,Referral,\n",
 };
 
 export default function ImportModal({
@@ -150,7 +150,7 @@ export default function ImportModal({
           <p className="text-xs text-gray-400 mt-1">
             {kind === "accounts"
               ? "Columns: Account Name, Website, Industry, Phone, Address, Type, Source, Notes"
-              : "Columns: First Name, Last Name, Title, Account, Email, Phone, Mobile, Role, Source, Notes"}
+              : "Columns: First Name, Last Name, Title, Account, Email, Phone, Mobile, Source, Notes"}
           </p>
           <input
             ref={fileRef}

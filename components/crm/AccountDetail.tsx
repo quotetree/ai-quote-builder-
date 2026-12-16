@@ -56,7 +56,7 @@ export default function AccountDetail() {
     try {
       await deleteAccount(account.id);
       toast.success("Account deleted");
-      router.push("/crm");
+      router.push("/crm/accounts");
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -65,7 +65,6 @@ export default function AccountDetail() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Accounts", href: "/crm" }, { label: account.name }]}
         title={account.name}
         badges={
           <Pill tone={account.type === "customer" ? "green" : "gray"}>
@@ -96,8 +95,8 @@ export default function AccountDetail() {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
-        <DetailCard title="Account details">
-          <DetailSection title="Overview">
+        <DetailCard key={account.id} title="Account details">
+          <DetailSection entity="account" title="Overview" section="overview" record={account} onSaveFields={(custom_fields) => save({ custom_fields })}>
             <EditableField label="Name" value={account.name} required onSave={(v) => save({ name: v ?? account.name })} />
             <EditableField
               label="Type"
@@ -108,22 +107,16 @@ export default function AccountDetail() {
             <EditableField label="Industry" value={account.industry} onSave={(v) => save({ industry: v })} />
             <EditableField label="Website" type="url" value={account.website} onSave={(v) => save({ website: v })} />
           </DetailSection>
-          <DetailSection title="Contact">
+          <DetailSection entity="account" title="Contact" section="contact" record={account} onSaveFields={(custom_fields) => save({ custom_fields })}>
             <EditableField label="Phone" type="tel" value={account.phone} onSave={(v) => save({ phone: v })} />
             <EditableField
-              label="Billing address"
+              label="HQ Address"
               type="textarea"
               value={account.billing_address}
               onSave={(v) => save({ billing_address: v })}
             />
-            <EditableField
-              label="Shipping address"
-              type="textarea"
-              value={account.shipping_address}
-              onSave={(v) => save({ shipping_address: v })}
-            />
           </DetailSection>
-          <DetailSection title="Ownership">
+          <DetailSection entity="account" title="Ownership" section="ownership" record={account} onSaveFields={(custom_fields) => save({ custom_fields })}>
             <DetailRow label="Owner">
               <OwnerSelect
                 value={account.owner_id}
@@ -135,9 +128,6 @@ export default function AccountDetail() {
             <DetailRow label="Created">
               <StaticValue>{formatDateTime(account.created_at)}</StaticValue>
             </DetailRow>
-          </DetailSection>
-          <DetailSection title="Notes">
-            <EditableField label="Notes" type="textarea" value={account.notes} onSave={(v) => save({ notes: v })} />
           </DetailSection>
         </DetailCard>
 

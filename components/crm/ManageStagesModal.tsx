@@ -5,35 +5,30 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { CrmModal, btnDanger, btnPrimary, btnSecondary, inputClass } from "@/components/crm/ui";
-import { STAGE_KIND_LABELS } from "@/lib/crm/constants";
-import type { CrmStage, StageKind } from "@/types/crm";
+import type { CrmStage } from "@/types/crm";
 
 function StageRow({
   stage,
   index,
   total,
-  count,
   onMove,
   onDelete,
 }: {
   stage: CrmStage;
   index: number;
   total: number;
-  count: number;
   onMove: (direction: -1 | 1) => void;
   onDelete: () => void;
 }) {
   const { updateStage } = useCrm();
   const [name, setName] = useState(stage.name);
-  const [probability, setProbability] = useState(String(stage.probability));
 
-  const save = async (patch: Partial<Pick<CrmStage, "name" | "probability" | "kind">>) => {
+  const save = async (name: string) => {
     try {
-      await updateStage(stage.id, patch);
+      await updateStage(stage.id, { name });
     } catch (err) {
       toast.error((err as Error).message);
       setName(stage.name);
-      setProbability(String(stage.probability));
     }
   };
 
@@ -66,45 +61,13 @@ function StageRow({
         onBlur={() => {
           const trimmed = name.trim();
           if (!trimmed) return setName(stage.name);
-          if (trimmed !== stage.name) void save({ name: trimmed });
+          setName(trimmed);
+          if (trimmed !== stage.name) void save(trimmed);
         }}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         aria-label="Stage name"
         className={`${inputClass} flex-1 min-w-0`}
       />
-
-      <div className="relative w-20 flex-shrink-0">
-        <input
-          inputMode="numeric"
-          value={probability}
-          onChange={(e) => setProbability(e.target.value.replace(/[^0-9]/g, ""))}
-          onBlur={() => {
-            const n = Math.min(100, Number(probability || 0));
-            setProbability(String(n));
-            if (n !== stage.probability) void save({ probability: n });
-          }}
-          aria-label="Win probability"
-          className={`${inputClass} pr-6 text-right`}
-        />
-        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">%</span>
-      </div>
-
-      <select
-        value={stage.kind}
-        onChange={(e) => void save({ kind: e.target.value as StageKind })}
-        aria-label="Stage type"
-        className={`${inputClass} w-32 flex-shrink-0`}
-      >
-        {(Object.keys(STAGE_KIND_LABELS) as StageKind[]).map((k) => (
-          <option key={k} value={k}>
-            {STAGE_KIND_LABELS[k]}
-          </option>
-        ))}
-      </select>
-
-      <span className="w-8 text-center text-xs text-gray-400 flex-shrink-0" title="Projects in this stage">
-        {count}
-      </span>
 
       <button
         type="button"
@@ -135,7 +98,7 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
     if (!newName.trim()) return;
     setAdding(true);
     try {
-      await createStage({ name: newName, probability: 0, kind: "open" });
+      await createStage({ name: newName.trim(), probability: 0, kind: "open" });
       setNewName("");
     } catch (err) {
       toast.error((err as Error).message);
@@ -179,9 +142,9 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
 
   return (
     <CrmModal
-      title="Manage pipeline stages"
+      title="Manage Stages"
       onClose={onClose}
-      maxWidth="max-w-2xl"
+      maxWidth="max-w-lg"
       footer={
         <button type="button" onClick={onClose} className={btnPrimary}>
           Done
@@ -189,18 +152,8 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
       }
     >
       <p className="text-[13px] text-gray-500 mb-3">
-        Stages are the columns on your project board. Rename, reorder, set win probability, or mark which stages
-        close a deal.
+        Each stage is a column on your Kanban board. Edit a name or add a new stage below.
       </p>
-
-      <div className="flex items-center gap-2 px-1.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-gray-400">
-        <span className="w-6" />
-        <span className="flex-1">Stage</span>
-        <span className="w-20 text-right">Win %</span>
-        <span className="w-32">Type</span>
-        <span className="w-8 text-center">Opps</span>
-        <span className="w-8" />
-      </div>
 
       <div className="space-y-2">
         {stages.map((stage, index) => (
@@ -209,7 +162,6 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
             stage={stage}
             index={index}
             total={stages.length}
-            count={countFor(stage.id)}
             onMove={(direction) => void handleMove(index, direction)}
             onDelete={() => startDelete(stage)}
           />
@@ -255,7 +207,8 @@ export default function ManageStagesModal({ onClose }: { onClose: () => void }) 
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="New stage name, e.g. Contract Sent"
+          aria-label="New stage name"
+          placeholder="New stage name"
           className={`${inputClass} flex-1`}
         />
         <button type="submit" disabled={adding || !newName.trim()} className={btnPrimary}>

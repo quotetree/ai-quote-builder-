@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { useProjects } from "@/hooks/useProjects";
+import { makeSection } from "@/lib/projectSpreadsheetSection";
 import { trackProjectCreated } from "@/lib/analytics";
 import toast from "react-hot-toast";
 import { createClient } from "@/lib/supabase/client";
@@ -187,12 +188,33 @@ export default function DashboardPage() {
     try {
       const project = await createProject(projectName.trim(), [], clientDetails);
       if (project) {
+        let sheetCreated = false;
+        try {
+          const { error } = await supabase.from("project_spreadsheets").insert({
+            project_id: project.id,
+            user_id: project.user_id,
+            folder_id: null,
+            title: project.project_name,
+            template_id: null,
+            sections: [makeSection("Untitled section")],
+            charges: [],
+            baked_markups: [],
+            subtotal: 0,
+            total: 0,
+          });
+          if (error) throw error;
+          sheetCreated = true;
+        } catch (error) {
+          console.error("Failed to create project spreadsheet", error);
+          toast.error("Project created, but the spreadsheet couldn’t be added. Create one in Drive.");
+        }
+
         const { failureCount } = await uploadFilesToProject(project.id);
         await trackProjectCreated(project.id, project.project_name);
         void markOnboardingComplete();
-        if (failureCount === 0) {
+        if (failureCount === 0 && sheetCreated) {
           toast.success("Project created!");
-        } else {
+        } else if (failureCount > 0) {
           toast.error("Project created but some files failed to upload");
         }
         router.push(`/projects/${project.id}`);

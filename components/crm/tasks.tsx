@@ -81,7 +81,7 @@ function TaskRow({ task, showLinks, onEdit }: { task: CrmTask; showLinks: boolea
         <button
           type="button"
           onClick={() => onEdit(task)}
-          className={`block text-left text-[13px] leading-5 break-words ${done ? "text-gray-400 line-through" : "text-gray-900"} hover:underline`}
+          className={`block max-w-full whitespace-pre-wrap text-left text-[13px] leading-5 break-words ${done ? "text-gray-400 line-through" : "text-gray-900"} hover:underline`}
         >
           {task.title}
         </button>
@@ -161,39 +161,53 @@ export function TaskQuickAdd({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-wrap items-center gap-2 p-3 border-b border-gray-200 bg-gray-50/60">
-      <input
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        placeholder="Add a task…"
-        aria-label="Task title"
-        className={`${inputClass} flex-1 min-w-[200px]`}
-      />
-      <input
-        type="date"
-        value={due}
-        onChange={(e) => setDue(e.target.value)}
-        aria-label="Due date"
-        className={`${inputClass} !w-[150px]`}
-      />
-      <div className="w-[160px]">
-        <OwnerSelect value={assignee} onChange={setAssignee} className={`${selectClass} w-full`} />
+    <form
+      onSubmit={submit}
+      className="m-4 space-y-3 rounded-md border border-gray-200 bg-gray-50/60 p-3"
+    >
+      <label className="block space-y-1 text-xs font-medium text-gray-700">
+        <span>Task</span>
+        <textarea rows={2}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="What needs to be done?"
+          aria-label="Task title"
+          className={`${inputClass} font-normal resize-y`}
+        />
+      </label>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3">
+        <label className="min-w-0 space-y-1 text-xs font-medium text-gray-700">
+          <span>Assigned to</span>
+          <OwnerSelect value={assignee} onChange={setAssignee} className={`${selectClass} w-full font-normal`} />
+        </label>
+        <label className="min-w-0 space-y-1 text-xs font-medium text-gray-700">
+          <span>Due date</span>
+          <input
+            type="date"
+            value={due}
+            onChange={(e) => setDue(e.target.value)}
+            className={`${inputClass} h-8 min-w-0 font-normal`}
+          />
+        </label>
+        {showProject && (
+          <div className="min-w-0 space-y-1">
+            <div className="text-xs font-medium text-gray-700">Project</div>
+            <SearchSelect value={project} options={projectOptions} onChange={setProject} emptyLabel="No project" placeholder="Search projects…" />
+          </div>
+        )}
       </div>
-      {showProject && (
-        <div className="w-[200px]">
-          <SearchSelect value={project} options={projectOptions} onChange={setProject} emptyLabel="No project" placeholder="Search projects…" />
-        </div>
-      )}
-      <button type="submit" disabled={saving || !title.trim()} className={btnPrimary}>
-        Add task
-      </button>
+      <div className="flex justify-end">
+        <button type="submit" disabled={saving || !title.trim()} className={btnPrimary}>
+          {saving ? "Adding…" : "Add task"}
+        </button>
+      </div>
     </form>
   );
 }
 
 // ── Edit modal ───────────────────────────────────────────────────────────────
 
-function TaskEditModal({ task, onClose }: { task: CrmTask; onClose: () => void }) {
+export function TaskEditModal({ task, onClose }: { task: CrmTask; onClose: () => void }) {
   const { updateTask, deleteTask, opportunities } = useCrm();
   const [title, setTitle] = useState(task.title);
   const [notes, setNotes] = useState(task.notes ?? "");
@@ -260,7 +274,7 @@ function TaskEditModal({ task, onClose }: { task: CrmTask; onClose: () => void }
     >
       <div className="space-y-3">
         <Field label="Title" required>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} autoFocus />
+          <textarea rows={2} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} autoFocus />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Due date">
@@ -467,7 +481,7 @@ export default function TasksView() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tasks…"
+            placeholder="Filter tasks…"
             aria-label="Search tasks"
             className={`${inputClass} !w-[180px]`}
           />

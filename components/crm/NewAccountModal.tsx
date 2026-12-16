@@ -88,7 +88,7 @@ export default function NewAccountModal({
             <OwnerSelect value={ownerId} onChange={setOwnerId} />
           </Field>
         </div>
-        <Field label="Address">
+        <Field label="HQ Address">
           <input value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Source">

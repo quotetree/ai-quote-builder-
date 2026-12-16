@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import {
-  CalendarDays,
   Mail,
   Phone,
   StickyNote,
+  Plus,
+  Pencil,
   Trash2,
   type LucideIcon,
 } from "lucide-react";
@@ -15,6 +17,9 @@ import { useCrm, type ActivityFilter } from "@/components/crm/CrmProvider";
 import { TaskPanel } from "@/components/crm/tasks";
 import {
   Avatar,
+  CrmModal,
+  Field,
+  btnSecondary,
   EmptyState,
   TabBar,
   btnGhost,
@@ -27,7 +32,7 @@ import {
   text,
 } from "@/components/crm/ui";
 import { formatDateTime } from "@/lib/crm/constants";
-import type { ActivityKind, CrmActivity } from "@/types/crm";
+import type { ActivityKind, CrmActivity, CrmCustomField } from "@/types/crm";
 
 // ── Cards & rows ─────────────────────────────────────────────────────────────
 
@@ -54,20 +59,213 @@ export function DetailCard({
   );
 }
 
-/** A labelled group of fields inside a DetailCard. */
-export function DetailSection({ title, children }: { title?: string; children: React.ReactNode }) {
+const fieldTypes = {
+  text: "Text", tel: "Phone", email: "Email", date: "Date", number: "Number", url: "Website",
+};
+
+export function DetailSection({ entity, title, section, record, onSaveFields, children }: {
+  entity: "contact" | "account" | "opportunity";
+  title: string;
+  section: string;
+  record: { id: string; custom_fields?: CrmCustomField[] };
+  onSaveFields: (fields: CrmCustomField[]) => Promise<void>;
+  children: React.ReactNode;
+}) {
+  const { userId, organizationId } = useCrm();
+  const plural = entity === "opportunity" ? "opportunities" : entity + "s";
+  const [db] = useState(() => createClient());
+  const preview = record.custom_fields === undefined && process.env.NODE_ENV === "development";
+  const fieldsAvailable = preview || record.custom_fields !== undefined;
+  const storageKey = `crm-preview:${userId}:${record.id}:${section}`;
+  const [local, setLocal] = useState<CrmCustomField[]>([]);
+  useEffect(() => {
+    if (preview) setLocal(JSON.parse(sessionStorage.getItem(storageKey) ?? "[]"));
+  }, [preview, storageKey]);
+  const fields = preview ? local : record.custom_fields ?? [];
+  const sharedKey = `crm-shared:${organizationId}:${userId}:${entity}:${section}`;
+  const [definitions, setDefinitions] = useState<CrmCustomField[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!organizationId || !fieldsAvailable) return;
+    let active = true;
+    setReady(false);
+    setLoadFailed(false);
+    if (preview) {
+      setDefinitions(JSON.parse(sessionStorage.getItem(sharedKey) ?? "[]"));
+      setReady(true);
+      return;
+    }
+    void db.from("crm_shared_fields").select("id,section,label,type")
+      .eq("organization_id", organizationId).eq("entity", entity).eq("section", section)
+      .order("created_at").then(({ data, error }) => {
+        if (!active) return;
+        if (error) setLoadFailed(true);
+        else setDefinitions(data.map((row) => ({ ...row, shared: true, value: "" })));
+        setReady(true);
+      });
+    return () => { active = false; };
+  }, [db, organizationId, entity, section, preview, sharedKey, fieldsAvailable]);
+
+  const current = [
+    ...fields.filter((f) => f.section === section && !f.shared),
+    ...definitions.map((d) => ({ ...d, value: fields.find((f) => f.id === d.id)?.value ?? "" })),
+  ];
+
+  async function writeRecord(next: CrmCustomField[]) {
+    if (preview) {
+      sessionStorage.setItem(storageKey, JSON.stringify(next));
+      setLocal(next);
+    } else {
+      await onSaveFields(next);
+    }
+  }
+
+  async function writeDefinition(field: CrmCustomField, remove: boolean) {
+    const { id, label, type } = field;
+    const definition = { ...field, id: id || crypto.randomUUID(), value: "" };
+    const next = remove ? definitions.filter((f) => f.id !== id)
+      : id ? definitions.map((f) => f.id === id ? definition : f)
+      : [...definitions, definition];
+    if (preview) {
+      sessionStorage.setItem(sharedKey, JSON.stringify(next));
+    } else {
+      const table = db.from("crm_shared_fields");
+      const query = !id
+        ? table.insert({ id: definition.id, organization_id: organizationId, entity, section, label, type })
+        : (remove ? table.delete() : table.update({ label, type })).eq("id", id);
+      const { error } = await query.select("id").single();
+      if (error) throw new Error(error.code === "23505" ? "Choose a different field name." : error.message);
+    }
+    setDefinitions(next);
+  }
+
+  const [draft, setDraft] = useState<CrmCustomField | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const close = () => {
+    if (!saving) {
+      setDraft(null);
+      setRemoving(false);
+    }
+  };
+
+  async function save(remove = false) {
+    if (!draft || saving) return;
+    const field = { ...draft, label: draft.label.trim(), value: draft.value.trim() };
+    if (!remove && !field.label) return;
+    if (!remove && current.some((f) => f.id !== field.id && f.label.toLowerCase() === field.label.toLowerCase())) {
+      toast.error("Choose a different field name.");
+      return;
+    }
+    const next = remove ? fields.filter((f) => f.id !== field.id)
+      : field.id ? fields.map((f) => f.id === field.id ? field : f)
+      : [...fields, { ...field, id: crypto.randomUUID() }];
+    setSaving(true);
+    try {
+      if (field.shared) await writeDefinition(field, remove);
+      else await writeRecord(next);
+      setDraft(null);
+      setRemoving(false);
+    } catch (error) {
+      toast.error((error as Error).message || "Could not save field.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="py-2.5 border-t border-gray-100 first:border-t-0">
-      {title && <h3 className={`${text.eyebrow} mb-1`}>{title}</h3>}
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <h3 className={text.eyebrow}>{title}</h3>
+        {fieldsAvailable && <button type="button" disabled={!ready || loadFailed} aria-label={`Add field to ${title}`}
+          className="inline-flex items-center gap-1 text-xs font-medium text-green-800 hover:underline py-1"
+          onClick={() => setDraft({ id: "", section, label: "", type: "text", value: "" })}>
+          <Plus size={13} /> Add field
+        </button>}
+      </div>
       <div>{children}</div>
+      {loadFailed && <p className="text-xs text-red-700">Shared fields could not be loaded.</p>}
+      {current.map((field) => (
+        <div key={field.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+          <EditableField label={field.label} type={field.type} value={field.value}
+            onSave={(value) => {
+              const updated = { ...field, value: value ?? "" };
+              return writeRecord(fields.some((f) => f.id === field.id)
+                ? fields.map((f) => f.id === field.id ? updated : f)
+                : [...fields, updated]);
+            }} />
+          <button type="button" onClick={() => setDraft(field)} aria-label={`Edit ${field.label} settings`}
+            title={field.shared ? `Shared across all ${plural}` : `This ${entity} only`}
+            className="p-1 text-gray-400 hover:text-gray-800">
+            <Pencil size={13} />
+          </button>
+        </div>
+      ))}
+      {draft && (
+        <CrmModal title={removing ? "Remove field?" : draft.id ? "Edit field" : "Add field"} onClose={close}>
+          {removing ? (
+            <div className="space-y-4 text-sm">
+              <p>Remove “{draft.label}” from {draft.shared ? `all ${plural} in your organization` : `this ${entity}`}?</p>
+              <div className="flex justify-end gap-2">
+                <button type="button" className={btnSecondary} disabled={saving} onClick={() => setRemoving(false)}>Cancel</button>
+                <button type="button" className="text-sm text-red-700 px-3" disabled={saving} onClick={() => void save(true)}>Remove field</button>
+              </div>
+            </div>
+          ) : (
+            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+              <p className="text-xs text-gray-500">{title}</p>
+              {preview && <p className="text-xs text-amber-800">Preview only. Custom fields are saved in this tab until it closes.</p>}
+              <Field label="Field name">
+                <input autoFocus required maxLength={60} className={inputClass} placeholder="e.g. Second phone"
+                  value={draft.label} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+              </Field>
+              <Field label="Field type">
+                <select className={inputClass} value={draft.type}
+                  onChange={(e) => setDraft({ ...draft, type: e.target.value as CrmCustomField["type"] })}>
+                  {Object.entries(fieldTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </Field>
+              {draft.id ? (
+                <p className="text-xs text-gray-600">
+                  {draft.shared ? `Changes apply to all ${plural}.` : `This ${entity} only.`}
+                </p>
+              ) : (
+                <fieldset className="space-y-2 text-[13px] text-gray-800">
+                  <legend className="font-medium">Show field on</legend>
+                  {[false, true].map((shared) => (
+                    <label key={String(shared)} className="flex items-center gap-2 cursor-pointer">
+                      <input type="radio" name="fieldScope" className="accent-green-800"
+                        checked={Boolean(draft.shared) === shared}
+                        onChange={() => setDraft({ ...draft, shared })} />
+                      {shared ? `All ${plural}` : `This ${entity} only`}
+                    </label>
+                  ))}
+                  <p className="text-xs text-gray-500">
+                    {draft.shared ? `Each ${entity} has its own value, including new ${plural}.` : "Enter the value on the card after adding the field."}
+                  </p>
+                </fieldset>
+              )}
+              <div className="flex items-center justify-end gap-2 pt-2">
+                {draft.id && <button type="button" disabled={saving} onClick={() => setRemoving(true)} className="mr-auto text-xs text-red-700">Remove field</button>}
+                <button type="button" className={btnSecondary} disabled={saving} onClick={close}>Cancel</button>
+                <button type="submit" className={btnPrimary} disabled={saving || !draft.label.trim()}>
+                  {saving ? "Saving…" : draft.id ? "Save changes" : "Add field"}
+                </button>
+              </div>
+            </form>
+          )}
+        </CrmModal>
+      )}
     </div>
   );
 }
 
+
 export function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="grid grid-cols-[104px_minmax(0,1fr)] items-start gap-2">
-      <span className={`${text.label} pt-[6px] truncate`} title={label}>
+      <span className={`${text.label} pt-[6px] break-words`} title={label}>
         {label}
       </span>
       <div className="min-w-0">{children}</div>
@@ -275,7 +473,7 @@ export function EditableField({
 
 // ── Tabs: log work + activity feed ───────────────────────────────────────────
 
-type PanelTab = "activity" | "tasks" | "events" | "quotes" | "proposals";
+type PanelTab = "activity" | "tasks" | "quotes" | "proposals";
 
 const KIND_META: Record<ActivityKind, { label: string; icon: LucideIcon; placeholder: string }> = {
   note: { label: "Note", icon: StickyNote, placeholder: "Jot down a note…" },
@@ -348,9 +546,8 @@ export function ActivityPanel({
   };
 
   const tabs: { id: PanelTab; label: string }[] = [
-    { id: "activity", label: "Activity" },
+    { id: "activity", label: "Notes" },
     { id: "tasks", label: "Tasks" },
-    { id: "events", label: "Events" },
   ];
   if (quotes) tabs.push({ id: "quotes", label: "Quotes" });
   if (proposals) tabs.push({ id: "proposals", label: "Proposals" });
@@ -380,7 +577,6 @@ export function ActivityPanel({
                   </button>
                 );
               })}
-              <span className={`ml-auto ${text.meta}`}>Events coming soon</span>
             </div>
             <input
               value={subject}
@@ -452,9 +648,6 @@ export function ActivityPanel({
       )}
 
       {tab === "tasks" && <TaskPanel filter={filter} />}
-      {tab === "events" && (
-        <EmptyState icon={CalendarDays} title="Events and meetings" description="Coming in the next phase of the CRM." />
-      )}
       {tab === "quotes" && quotes}
       {tab === "proposals" && proposals}
     </section>

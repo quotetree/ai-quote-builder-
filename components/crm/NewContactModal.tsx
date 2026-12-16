@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import NewAccountModal from "./NewAccountModal";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
 import {
@@ -12,7 +13,7 @@ import {
   btnSecondary,
   inputClass,
 } from "@/components/crm/ui";
-import { CONTACT_ROLES, blankToNull } from "@/lib/crm/constants";
+import { blankToNull } from "@/lib/crm/constants";
 import type { CrmContact } from "@/types/crm";
 
 export default function NewContactModal({
@@ -29,10 +30,10 @@ export default function NewContactModal({
   const [lastName, setLastName] = useState("");
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
+  const [newAccountName, setNewAccountName] = useState<string | null>(null);
   const [accountId, setAccountId] = useState<string | null>(defaultAccountId);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [role, setRole] = useState("influencer");
   const [ownerId, setOwnerId] = useState<string | null>(userId);
   const [source, setSource] = useState("");
   const [notes, setNotes] = useState("");
@@ -62,7 +63,6 @@ export default function NewContactModal({
         account_id: accountId,
         email: blankToNull(email),
         phone: blankToNull(phone),
-        role: blankToNull(role),
         owner_id: ownerId,
         source: blankToNull(source),
         notes: blankToNull(notes),
@@ -76,6 +76,16 @@ export default function NewContactModal({
       setSaving(false);
     }
   };
+
+  if (newAccountName !== null) {
+    return (
+      <NewAccountModal
+        initialName={newAccountName}
+        onCreated={(account) => setAccountId(account.id)}
+        onClose={() => setNewAccountName(null)}
+      />
+    );
+  }
 
   return (
     <CrmModal
@@ -109,25 +119,15 @@ export default function NewContactModal({
             className={inputClass}
           />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Title">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
-          </Field>
-          <Field label="Role">
-            <select value={role} onChange={(e) => setRole(e.target.value)} className={inputClass}>
-              {CONTACT_ROLES.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
+        <Field label="Title">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+        </Field>
         <Field label="Account">
           <SearchSelect
             value={accountId}
             options={accountOptions}
             onChange={setAccountId}
+            createAction={{ label: "Create new account", onCreate: setNewAccountName }}
             emptyLabel="No account yet"
             placeholder="Search accounts…"
           />

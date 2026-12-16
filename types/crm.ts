@@ -16,6 +16,7 @@ export interface CrmStage {
 }
 
 export interface CrmAccount {
+  custom_fields?: CrmCustomField[];
   id: string;
   organization_id: string;
   name: string;
@@ -38,6 +39,7 @@ export interface CrmAccount {
 }
 
 export interface CrmContact {
+  custom_fields?: CrmCustomField[];
   id: string;
   organization_id: string;
   account_id: string | null;
@@ -60,6 +62,7 @@ export interface CrmContact {
 }
 
 export interface CrmOpportunity {
+  custom_fields?: CrmCustomField[];
   id: string;
   organization_id: string;
   name: string;
@@ -74,6 +77,7 @@ export interface CrmOpportunity {
   source: string | null;
   notes: string | null;
   tags: string[];
+  installation_address?: string | null;
   project_id: string | null;
   position: number;
   created_by: string | null;
@@ -120,3 +124,12 @@ export interface CrmMember {
 
 export type CrmView = "opportunities" | "accounts" | "contacts";
 export type CrmLayout = "list" | "kanban";
+
+export interface CrmCustomField {
+  shared?: boolean;
+  id: string;
+  section: string;
+  label: string;
+  type: "text" | "tel" | "email" | "date" | "number" | "url";
+  value: string;
+}

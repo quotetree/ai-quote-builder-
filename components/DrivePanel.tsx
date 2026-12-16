@@ -59,6 +59,7 @@ import {
   SpreadsheetTemplateId,
   SpreadsheetTemplate,
 } from "@/types/database";
+import { makeSection } from "@/lib/projectSpreadsheetSection";
 import SpreadsheetEditor from "@/components/SpreadsheetEditor";
 import toast from "react-hot-toast";
 import {
@@ -256,24 +257,6 @@ const TEMPLATE_LABELS: Record<string, string> = {
   invoice: "Invoice",
   timesheet: "Weekly Time Sheet",
 };
-
-const makeRow = (): SpreadsheetSection["rows"][number] => ({
-  id: crypto.randomUUID(),
-  custom_label: "",
-  product_id: null,
-  product_name: "",
-  product_code: "",
-  list_price: 0,
-  sales_price: 0,
-  discount: 0,
-  quantity: 1,
-});
-
-const makeSection = (label: string, rowCount = 3): SpreadsheetSection => ({
-  id: crypto.randomUUID(),
-  label,
-  rows: Array.from({ length: rowCount }, makeRow),
-});
 
 function buildTemplatesections(templateId?: SpreadsheetTemplateId): SpreadsheetSection[] {
   if (!templateId) {

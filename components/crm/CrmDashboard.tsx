@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Kanban, List, Plus, Search, Settings2, Upload } from "lucide-react";
+import { Kanban, List, Plus, Search, Settings2, Upload } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmProvider";
 import { AccountTable, ContactTable, OpportunityTable } from "@/components/crm/CrmLists";
 import OpportunityKanban from "@/components/crm/OpportunityKanban";
@@ -17,7 +17,6 @@ import {
   btnSecondary,
   inputClass,
   selectClass,
-  surface,
   text,
 } from "@/components/crm/ui";
 import { contactDisplayName, formatMoney } from "@/lib/crm/constants";
@@ -60,51 +59,22 @@ type ModalState =
   | { kind: "stages" }
   | { kind: "import" };
 
-export default function CrmDashboard() {
+export default function CrmDashboard({ view = "opportunities" }: { view?: CrmView }) {
   const router = useRouter();
   const { accounts, contacts, opportunities, stages, accountById, contactById, stageById, ownerName, members, userId } =
     useCrm();
 
-  const [view, setView] = useState<CrmView>("opportunities");
   const [layout, setLayout] = useState<CrmLayout>("kanban");
   const [search, setSearch] = useState("");
   const [owner, setOwner] = useState("all");
   const [stageFilter, setStageFilter] = useState("all");
   const [sort, setSort] = useState("newest");
-  const [menuOpen, setMenuOpen] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
 
-  // Remember the last view/layout between visits.
   useEffect(() => {
-    const savedView = localStorage.getItem("crm:view") as CrmView | null;
     const savedLayout = localStorage.getItem("crm:layout") as CrmLayout | null;
-    if (savedView && savedView in VIEW_LABELS) setView(savedView);
     if (savedLayout === "list" || savedLayout === "kanban") setLayout(savedLayout);
   }, []);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onClick = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
-
-  const changeView = (next: CrmView) => {
-    setView(next);
-    setMenuOpen(false);
-    setSearch("");
-    setStageFilter("all");
-    setSort(SORTS[next][0].value);
-    localStorage.setItem("crm:view", next);
-  };
 
   const changeLayout = (next: CrmLayout) => {
     setLayout(next);
@@ -144,9 +114,9 @@ export default function CrmDashboard() {
         ownerOk(a.owner_id) &&
         (!q || `${a.name} ${a.industry ?? ""} ${a.phone ?? ""} ${a.website ?? ""}`.toLowerCase().includes(q))
     );
-    return sort === "newest" ? rows.sort((a, b) => b.created_at.localeCompare(a.created_at)) : rows;
+    return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts, owner, q, sort, userId]);
+  }, [accounts, owner, q, userId]);
 
   const filteredContacts = useMemo(() => {
     const rows = contacts.filter(
@@ -157,9 +127,9 @@ export default function CrmDashboard() {
             .toLowerCase()
             .includes(q))
     );
-    return sort === "newest" ? rows.sort((a, b) => b.created_at.localeCompare(a.created_at)) : rows;
+    return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts, owner, q, sort, userId, accountById]);
+  }, [contacts, owner, q, userId, accountById]);
 
   const openValue = useMemo(
     () =>
@@ -185,36 +155,7 @@ export default function CrmDashboard() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-3">
-          <div className="relative" ref={menuRef}>
-            <button
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((o) => !o)}
-              className={`flex items-center gap-1 -ml-1.5 px-1.5 h-8 rounded-md hover:bg-gray-100 ${text.pageTitle}`}
-            >
-              {VIEW_LABELS[view]}
-              <ChevronDown size={15} className="text-gray-400" />
-            </button>
-            {menuOpen && (
-              <div role="menu" className={`absolute left-0 top-full mt-1 z-30 w-44 py-1 ${surface.popover}`}>
-                {(Object.keys(VIEW_LABELS) as CrmView[]).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => changeView(v)}
-                    className={`w-full text-left px-3 py-1.5 text-[13px] hover:bg-gray-50 ${
-                      v === view ? "font-medium text-green-800" : "text-gray-700"
-                    }`}
-                  >
-                    {VIEW_LABELS[v]}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
+          <h1 className={text.pageTitle}>{VIEW_LABELS[view]}</h1>
           {view === "opportunities" && (
             <Segmented<CrmLayout>
               ariaLabel="Layout"
@@ -228,12 +169,12 @@ export default function CrmDashboard() {
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => setModal({ kind: "import" })} className={btnSecondary}>
             <Upload size={14} /> Import
           </button>
           <button type="button" onClick={() => setModal({ kind: "stages" })} className={btnSecondary}>
-            <Settings2 size={14} /> Manage fields
+            <Settings2 size={14} /> Manage Stages
           </button>
           <button type="button" onClick={openNew} className={btnPrimary}>
             <Plus size={14} /> New {NEW_LABELS[view].toLowerCase()}
@@ -248,7 +189,7 @@ export default function CrmDashboard() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search ${VIEW_LABELS[view].toLowerCase()}…`}
+            placeholder={`Filter ${VIEW_LABELS[view].toLowerCase()}…`}
             className={`${inputClass} pl-8`}
           />
         </div>
@@ -281,13 +222,15 @@ export default function CrmDashboard() {
           </select>
         )}
 
-        <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort" className={selectClass}>
-          {SORTS[view].map((s) => (
-            <option key={s.value} value={s.value}>
-              Sort: {s.label}
-            </option>
-          ))}
-        </select>
+        {view === "opportunities" && (
+          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort" className={selectClass}>
+            {SORTS[view].map((s) => (
+              <option key={s.value} value={s.value}>
+                Sort: {s.label}
+              </option>
+            ))}
+          </select>
+        )}
 
         <p className={`ml-auto ${text.secondary}`}>
           {countLabel}

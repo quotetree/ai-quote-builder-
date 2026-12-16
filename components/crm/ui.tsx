@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Database, MoreHorizontal, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Database, MoreHorizontal, X, type LucideIcon } from "lucide-react";
 import { useCrm } from "@/components/crm/CrmProvider";
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -63,39 +62,12 @@ export function PageShell({ children }: { children: React.ReactNode }) {
   return <div className="px-4 sm:px-6 py-5 max-w-[1480px] mx-auto">{children}</div>;
 }
 
-export interface Crumb {
-  label: string;
-  href?: string;
-}
-
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
-  return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1 mb-2 min-w-0">
-      {items.map((c, i) => (
-        <span key={`${c.label}-${i}`} className="flex items-center gap-1 min-w-0">
-          {i > 0 && <ChevronRight size={12} className="text-gray-300 flex-shrink-0" />}
-          {c.href ? (
-            <Link href={c.href} className="text-xs text-gray-500 hover:text-gray-900 hover:underline truncate">
-              {c.label}
-            </Link>
-          ) : (
-            <span className="text-xs text-gray-400 truncate">{c.label}</span>
-          )}
-        </span>
-      ))}
-    </nav>
-  );
-}
-
-/** Compact record header: breadcrumbs, name + badges, one line of context, actions on the right. */
 export function PageHeader({
-  breadcrumbs,
   title,
   badges,
   subtitle,
   actions,
 }: {
-  breadcrumbs: Crumb[];
   title: string;
   badges?: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -103,7 +75,6 @@ export function PageHeader({
 }) {
   return (
     <header className="mb-4">
-      <Breadcrumbs items={breadcrumbs} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -385,6 +356,7 @@ export function SearchSelect({
   value,
   options,
   onChange,
+  createAction,
   placeholder = "Search…",
   emptyLabel = "None",
   disabled,
@@ -393,6 +365,7 @@ export function SearchSelect({
   value: string | null;
   options: SearchSelectOption[];
   onChange: (value: string | null) => void;
+  createAction?: { label: string; onCreate: (query: string) => void };
   placeholder?: string;
   /** Label for the "no selection" row, e.g. "No account yet". */
   emptyLabel?: string;
@@ -414,7 +387,9 @@ export function SearchSelect({
   }, [options, query]);
 
   return (
-    <div className="relative">
+    <div className="relative" onBlur={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+    }}>
       <div className="relative">
         <input
           type="text"
@@ -426,7 +401,6 @@ export function SearchSelect({
             setQuery("");
             setOpen(true);
           }}
-          onBlur={() => setOpen(false)}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") (e.target as HTMLInputElement).blur();
@@ -440,6 +414,19 @@ export function SearchSelect({
 
       {open && (
         <div className={`absolute left-0 right-0 top-full mt-1 z-30 overflow-hidden ${surface.popover}`}>
+          {createAction && (
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 text-[13px] font-medium text-green-700 hover:bg-green-50 border-b border-gray-100"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                setOpen(false);
+                createAction.onCreate(query.trim());
+              }}
+            >
+              <span aria-hidden="true">+ </span>{createAction.label}
+            </button>
+          )}
           <ul className="max-h-56 overflow-y-auto py-1">
             <li>
               <button

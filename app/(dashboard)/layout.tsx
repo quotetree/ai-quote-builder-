@@ -29,7 +29,7 @@ export default async function DashboardLayout({
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen bg-white overflow-x-hidden">
+      <div className="min-h-screen bg-white overflow-x-hidden [&:has(nav[aria-label=CRM])]:overflow-x-clip">
         <MobileAppHeader />
         <NewSidebar userEmail={user.email} userName={profile?.full_name} />
         <DashboardContent>{children}</DashboardContent>

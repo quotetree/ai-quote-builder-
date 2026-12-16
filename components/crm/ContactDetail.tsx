@@ -27,7 +27,7 @@ import {
   btnPrimary,
   inlineSelectClass,
 } from "@/components/crm/ui";
-import { CONTACT_ROLES, contactDisplayName, formatDateTime, formatMoney, labelFor } from "@/lib/crm/constants";
+import { contactDisplayName, formatDateTime, formatMoney } from "@/lib/crm/constants";
 
 export default function ContactDetail() {
   const { id } = useParams<{ id: string }>();
@@ -60,7 +60,7 @@ export default function ContactDetail() {
     try {
       await deleteContact(contact.id);
       toast.success("Contact deleted");
-      router.push("/crm");
+      router.push("/crm/contacts");
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -100,9 +100,7 @@ export default function ContactDetail() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: "CRM", href: "/crm" }, { label: "Contacts", href: "/crm" }, { label: displayName }]}
         title={displayName}
-        badges={contact.role ? <Pill tone="blue">{labelFor(CONTACT_ROLES, contact.role)}</Pill> : undefined}
         subtitle={subtitle}
         actions={
           <>
@@ -115,20 +113,19 @@ export default function ContactDetail() {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] gap-4 items-start">
-        <DetailCard title="Contact details">
-          <DetailSection title="Person">
+        <DetailCard key={contact.id} title="Contact details">
+          <DetailSection entity="contact" title="Person" section="person" record={contact} onSaveFields={(custom_fields) => save({ custom_fields })}>
             <EditableField label="First name" value={contact.first_name} onSave={(v) => saveNamePart("first_name", v)} />
             <EditableField label="Last name" value={contact.last_name} onSave={(v) => saveNamePart("last_name", v)} />
             <EditableField label="Title" value={contact.title} onSave={(v) => save({ title: v })} />
-            <EditableField label="Role" value={contact.role} options={CONTACT_ROLES} onSave={(v) => save({ role: v })} />
             <EditableField label="Department" value={contact.department} onSave={(v) => save({ department: v })} />
           </DetailSection>
-          <DetailSection title="Contact info">
+          <DetailSection entity="contact" title="Contact info" section="contact-info" record={contact} onSaveFields={(custom_fields) => save({ custom_fields })}>
             <EditableField label="Email" type="email" value={contact.email} onSave={(v) => save({ email: v })} />
             <EditableField label="Phone" type="tel" value={contact.phone} onSave={(v) => save({ phone: v })} />
             <EditableField label="Mobile" type="tel" value={contact.mobile} onSave={(v) => save({ mobile: v })} />
           </DetailSection>
-          <DetailSection title="Account & ownership">
+          <DetailSection entity="contact" title="Account & ownership" section="account-ownership" record={contact} onSaveFields={(custom_fields) => save({ custom_fields })}>
             <DetailRow label="Account">
               <SearchSelect
                 inline
@@ -149,9 +146,6 @@ export default function ContactDetail() {
             <DetailRow label="Created">
               <StaticValue>{formatDateTime(contact.created_at)}</StaticValue>
             </DetailRow>
-          </DetailSection>
-          <DetailSection title="Notes">
-            <EditableField label="Notes" type="textarea" value={contact.notes} onSave={(v) => save({ notes: v })} />
           </DetailSection>
         </DetailCard>
 

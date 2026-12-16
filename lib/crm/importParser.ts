@@ -39,7 +39,7 @@ const ACCOUNT_ALIASES: Record<keyof ImportAccountRecord, string[]> = {
   website: ["website", "url", "site", "web", "websiteurl"],
   industry: ["industry", "vertical", "industryvertical"],
   phone: ["phone", "phonenumber", "telephone", "tel", "workphone"],
-  billing_address: ["address", "billingaddress", "street", "streetaddress"],
+  billing_address: ["address", "hqaddress", "billingaddress", "street", "streetaddress"],
   shipping_address: ["shippingaddress"],
   source: ["source", "leadsource"],
   notes: ["notes", "note", "description", "comments"],
