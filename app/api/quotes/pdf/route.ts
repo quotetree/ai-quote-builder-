@@ -1,3 +1,4 @@
+import { quotePdfDisposition } from "@/lib/quote/pdfFilename";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { calcCustomerFacingSubtotal, calcSimpleItemMarkup } from "@/lib/quote/simpleMarkup";
@@ -487,7 +488,7 @@ export async function POST(req: NextRequest) {
     return new NextResponse(pdfBuffer, {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${quote.quote_number}_${quote.quote_name}.pdf"`,
+        "Content-Disposition": quotePdfDisposition(quote.quote_number, quote.quote_name),
       },
     });
   } catch (error: any) {
