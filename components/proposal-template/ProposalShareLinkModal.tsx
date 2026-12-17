@@ -255,7 +255,7 @@ export default function ProposalShareLinkModal({
       const res = await fetch("/api/firma/create-signing-request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quoteId, quoteName }),
+        body: JSON.stringify({ quoteId, quoteName, delivery: "link" }),
       });
 
       const data = await res.json();
@@ -286,7 +286,7 @@ export default function ProposalShareLinkModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <div className="flex items-center gap-2">
             <Link2 size={16} className="text-gray-500" />
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Share link</h3>
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Share signing link</h3>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
             <X size={16} />
@@ -309,11 +309,11 @@ export default function ProposalShareLinkModal({
                 <Link2 size={18} className="text-gray-400 mt-0.5 flex-shrink-0" />
                 <div>
                   <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                    Generate links to share the document
+                    Generate a unique link for each signer
                   </p>
                   <p className="text-xs text-gray-500 mt-1">
-                    Once links are generated, the document will be in{" "}
-                    <strong>Sent</strong> status. Firma will email each signer automatically.
+                    No email invitation is sent. Share each link directly with its signer.
+                    Generating links marks the document as <strong>Sent</strong>.
                   </p>
                 </div>
               </div>
@@ -382,7 +382,7 @@ export default function ProposalShareLinkModal({
                       ? `✓ All ${totalCount} signer${totalCount !== 1 ? "s" : ""} have signed.`
                       : someSigned
                         ? `${signedCount} of ${totalCount} signer${totalCount !== 1 ? "s" : ""} ${signedCount === 1 ? "has" : "have"} signed — waiting for the remaining ${totalCount - signedCount}.`
-                        : "✓ Links generated. Firma has emailed each signer. You can also share the links below manually."}
+                        : "Links are ready. Sharing a link here sends no email invitation."}
                   </div>
                 );
               })()}

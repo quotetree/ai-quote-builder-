@@ -223,6 +223,7 @@ export async function createFirmaSigningRequest(
     name: string;
     pdfBase64: string;
     recipients: FirmaRecipient[];
+    linkOnly?: boolean;
   }
 ): Promise<FirmaSigningRequest> {
   const res = await fetch(`${FIRMA_API_BASE}/signing-requests`, {
@@ -232,6 +233,7 @@ export async function createFirmaSigningRequest(
       name: params.name,
       document: params.pdfBase64,
       recipients: params.recipients,
+      ...(params.linkOnly ? { settings: { send_signing_email: false, use_signing_order: false } } : {}),
     }),
   });
 
@@ -241,7 +243,6 @@ export async function createFirmaSigningRequest(
   }
 
   const data = await res.json();
-  console.log("[firma] create signing-request raw response:", JSON.stringify(data).slice(0, 500));
 
   // Firma may return { id, name, ... } directly OR wrap it in { data: { ... } }
   if (data && typeof data === "object") {
@@ -256,7 +257,7 @@ export async function createFirmaSigningRequest(
 
 /**
  * Sends a Firma signing request that is currently in draft status.
- * This transitions the request to "sent", delivers email invitations to
+ * This transitions the request to "sent", optionally delivers email invitations to
  * each recipient, and activates the per-recipient signing URLs.
  *
  * Must be called after createFirmaSigningRequest and before the signing
@@ -280,8 +281,7 @@ export async function sendFirmaSigningRequest(
     throw new Error(`Firma send signing request failed (${res.status}): ${body}`);
   }
 
-  const data = await res.json().catch(() => ({}));
-  console.log("[firma] signing request sent:", signingRequestId, "| response:", JSON.stringify(data).slice(0, 200));
+  await res.body?.cancel();
 }
 
 /**
@@ -381,11 +381,6 @@ export async function getFirmaSigningRequestUsers(
 
   const data = await res.json();
 
-  // Log the full response so we can see exactly which field names Firma uses.
-  // API keys and tokens are included here — this log should only appear in
-  // server-side output (never sent to the browser).
-  console.log("[firma][debug] signing-request users raw response:", JSON.stringify(data));
-
   // Firma may return a plain array OR wrap it in a key — handle both
   let users: FirmaSigningRequestRecipient[] | null = null;
   if (Array.isArray(data)) {
@@ -402,16 +397,6 @@ export async function getFirmaSigningRequestUsers(
   if (!users) {
     throw new Error(
       `Firma returned unexpected shape for signing-request users: ${JSON.stringify(data).slice(0, 300)}`
-    );
-  }
-
-  // Log per-user fields so we know which URL field is present
-  for (const u of users) {
-    const raw = u as unknown as Record<string, unknown>;
-    const officialUrl = extractOfficialSigningUrl(raw);
-    console.log(
-      `[firma][debug] user id=${u.id ?? "(none)"} email=${u.email ?? "(none)"}` +
-      ` | official signing URL = ${officialUrl ?? "(NONE — fallback pattern will be used)"}`
     );
   }
 
@@ -546,7 +531,7 @@ async function addFieldsToSigningRequest(
  *
  * Flow:
  *   1. POST /signing-requests  → creates a DRAFT
- *   2. POST /signing-requests/{id}/send  → transitions to SENT, emails recipients,
+ *   2. POST /signing-requests/{id}/send  → transitions to SENT, honors the invitation settings,
  *      and activates the per-recipient signing URLs
  *   3. GET  /signing-requests/{id}/users → fetches recipient IDs to build URLs
  *
@@ -564,6 +549,7 @@ export async function createSigningRequestWithLinks(
     name: string;
     pdfBase64: string;
     recipients: FirmaRecipient[];
+    linkOnly?: boolean;
     /** Proposal pages — used to extract interactive field positions. */
     pages?: TemplatePage[];
   }
@@ -587,7 +573,7 @@ export async function createSigningRequestWithLinks(
   }
 
   // Step 4 — send the signing request so the URLs become active.
-  // This emails each recipient and transitions status from draft → sent.
+  // Activation is required even when invitations are suppressed.
   await sendFirmaSigningRequest(workspaceApiKey, signingRequest.id);
 
   const signerLinks: SignerLink[] = [];
@@ -617,15 +603,6 @@ export async function createSigningRequestWithLinks(
     // documented URL pattern (https://app.firma.dev/signing/{user_id}).
     const officialUrl = extractOfficialSigningUrl(raw);
     const signing_url = officialUrl ?? `https://app.firma.dev/signing/${user.id}`;
-
-    if (officialUrl) {
-      console.log(`[firma] signing URL from API response for ${user.email}: ${officialUrl}`);
-    } else {
-      console.log(
-        `[firma] no signing_url field in API response for ${user.email}` +
-        ` — using documented fallback: ${signing_url}`
-      );
-    }
 
     const matchedRecipient = params.recipients.find(
       (r) => r.email.toLowerCase() === (user.email ?? "").toLowerCase()

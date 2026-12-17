@@ -22,8 +22,10 @@ export async function POST(req: NextRequest) {
   // ── 1. Parse body ────────────────────────────────────────────────────────────
   let quoteId: string;
   let quoteName: string;
+  let linkOnly: boolean;
   try {
     const body = await req.json();
+    linkOnly = body.delivery === "link";
     quoteId = body.quoteId;
     quoteName = body.quoteName ?? "Proposal";
     if (!quoteId || typeof quoteId !== "string") {
@@ -325,6 +327,7 @@ export async function POST(req: NextRequest) {
         name: `${safeFilename} — ${new Date().toLocaleDateString()}`,
         pdfBase64,
         recipients: firmaRecipients,
+        linkOnly,
         pages: proposalPages as TemplatePage[],
       }
     );
@@ -332,16 +335,6 @@ export async function POST(req: NextRequest) {
     signerLinks = links;
     console.log("[firma/create] Signing request created:", firmaSigningRequestId, "signers:", signerLinks.length);
 
-    // DEBUG: log each recipient token so we can compare against what the DB stores
-    for (const link of signerLinks) {
-      console.log(
-        `[firma/create][debug] signer link:` +
-        `\n  email          = ${link.email}` +
-        `\n  name           = ${link.name}` +
-        `\n  firma_user_id  = ${link.firma_user_id}` +
-        `\n  signing_url    = ${link.signing_url}`
-      );
-    }
   } catch (firmaErr: unknown) {
     if (firmaErr instanceof FirmaNoSigningUrlError) {
       // Log the full technical diagnostic server-side; send only the clean
@@ -383,28 +376,6 @@ export async function POST(req: NextRequest) {
   if (upsertErr) {
     console.error("[firma/create] Supabase upsert error:", upsertErr.message);
     // Non-fatal — still return the links to the user
-  } else {
-    // DEBUG: read back what was stored so we can verify token/URL fidelity in the DB
-    const { data: storedRow } = await db
-      .from("proposal_signatures")
-      .select("id, status, firma_signing_request_id, firma_signing_request_user_id, signing_url, all_signers_data, sent_at")
-      .eq("proposal_id", proposal.id)
-      .maybeSingle();
-
-    if (storedRow) {
-      console.log(
-        `[firma/create][debug] DB row after upsert:` +
-        `\n  id                              = ${storedRow.id}` +
-        `\n  status                          = ${storedRow.status}` +
-        `\n  firma_signing_request_id        = ${storedRow.firma_signing_request_id}` +
-        `\n  firma_signing_request_user_id   = ${storedRow.firma_signing_request_user_id}` +
-        `\n  signing_url (primary)           = ${storedRow.signing_url}` +
-        `\n  sent_at                         = ${storedRow.sent_at}` +
-        `\n  all_signers_data                = ${JSON.stringify(storedRow.all_signers_data)}`
-      );
-    } else {
-      console.warn("[firma/create][debug] DB read-back returned no row for proposal_id:", proposal.id);
-    }
   }
 
   // ── 11. Upsert contacts for autocomplete ────────────────────────────────────
