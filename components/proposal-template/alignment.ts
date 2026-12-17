@@ -63,3 +63,15 @@ export function expandField(box: Size, previous: Size, desired: Size, available:
     h: fitted ? desired.h : Math.max(box.h, desired.h),
   };
 }
+
+// Use document pixels, independent of zoom and pointer snapping.
+export function nudgeDelta(key: string, shift: boolean) {
+  const step = shift ? 10 : 1;
+  switch (key) {
+    case "ArrowLeft": return { dx: -step, dy: 0 };
+    case "ArrowRight": return { dx: step, dy: 0 };
+    case "ArrowUp": return { dx: 0, dy: -step };
+    case "ArrowDown": return { dx: 0, dy: step };
+    default: return null;
+  }
+}

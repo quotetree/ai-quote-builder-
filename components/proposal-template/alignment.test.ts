@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alignBox, expandField, resizeWidth } from "./alignment.ts";
+import { alignBox, nudgeDelta, expandField, resizeWidth } from "./alignment.ts";
 
 const box = { id: "a", x: 90, y: 120, w: 120, h: 40 };
 const other = { id: "b", x: 203, y: 333, w: 200, h: 60 };
@@ -44,4 +44,15 @@ test("a manually narrowed variable grows to show the value and larger font", () 
   assert.deepEqual(expandField(value, value, large, 400), large);
   assert.deepEqual(expandField(value, value, large, 90), { w: 90, h: 34 });
   assert.deepEqual(expandField(large, label, value, 400), large);
+});
+
+test("nudges move one document pixel or ten with Shift", () => {
+  for (const shift of [false, true]) {
+    const step = shift ? 10 : 1;
+    assert.deepEqual(nudgeDelta("ArrowLeft", shift), { dx: -step, dy: 0 });
+    assert.deepEqual(nudgeDelta("ArrowRight", shift), { dx: step, dy: 0 });
+    assert.deepEqual(nudgeDelta("ArrowUp", shift), { dx: 0, dy: -step });
+    assert.deepEqual(nudgeDelta("ArrowDown", shift), { dx: 0, dy: step });
+    assert.equal(nudgeDelta("Enter", shift), null);
+  }
 });

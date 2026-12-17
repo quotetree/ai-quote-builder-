@@ -130,14 +130,23 @@ export default function ProposalElement({
 
   // Track previous selection state so we can detect when the element is selected
   // programmatically (e.g. from the field manager) vs. by a direct click.
+  const moveRef = useRef<HTMLButtonElement>(null);
+  const pointerSelection = useRef(false);
   const wasSelectedRef = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const justSelected = isSelected && !wasSelectedRef.current;
     wasSelectedRef.current = isSelected;
+    if (!isSelected) pointerSelection.current = false;
     if (!justSelected || isReadOnly || isFocused.current) return;
+    if (pointerSelection.current) {
+      moveRef.current?.focus({ preventScroll: true });
+      return;
+    }
     // Focus the editable when the element is selected via the field manager panel
     if (type === "text") {
-      setTimeout(() => editableRef.current?.focus(), 150);
+      // Wait until the content sync effect has populated duplicated text.
+      const timer = setTimeout(() => editableRef.current?.focus(), 0);
+      return () => clearTimeout(timer);
     } else if (type === "custom_variable") {
       beginVarEdit();
     }
@@ -238,6 +247,10 @@ export default function ProposalElement({
   const handleClick = (e: React.MouseEvent) => {
     if (isReadOnly) return;
     e.stopPropagation();
+    if (pointerSelection.current) {
+      pointerSelection.current = false;
+      return;
+    }
     onSelect(id);
     if (type === "text") {
       setTimeout(() => editableRef.current?.focus(), 0);
@@ -249,7 +262,14 @@ export default function ProposalElement({
 
   const compact = type === "custom_variable" || type === "text";
   const moveHandle = (
-    <button type="button" data-move aria-label={`Move ${ELEMENT_LABELS[type]}`}
+    <button ref={moveRef} type="button" data-move
+      onKeyDown={(event) => {
+        if (!compact || event.key !== "Enter") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (type === "text") editableRef.current?.focus();
+        else beginVarEdit();
+      }} aria-label={`Move ${ELEMENT_LABELS[type]}`}
       title="Drag to move · Arrow keys to nudge · Shift for 10 px · Option/Alt to ignore guides"
       style={compact ? { left: x >= 30 ? -30 : undefined, right: x < 30 ? -30 : undefined, top: Math.min(3, (h - 24) / 2) } : undefined}
       className={`flex h-6 w-6 items-center justify-center rounded cursor-grab active:cursor-grabbing focus-visible:ring-2 outline-none ${compact ? "absolute z-30 text-emerald-700 bg-white hover:bg-emerald-50" : "hover:bg-white/20"}`}
@@ -745,6 +765,16 @@ export default function ProposalElement({
       className={`group/el ${isSelected && !isReadOnly ? "z-20" : ""}`}
       onMouseEnter={() => !isReadOnly && setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onMouseDownCapture={(event) => {
+        pointerSelection.current = false;
+        if (!compact || isReadOnly || isSelected || event.button !== 0) return;
+        // Select without entering the editor. A second click edits normally.
+        pointerSelection.current = true;
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect(id);
+        onMoveStart(id, event.clientX, event.clientY);
+      }}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
     >
@@ -808,7 +838,7 @@ export default function ProposalElement({
             if (event.key === "Escape" || (event.key === "Enter" && event.target === varValueRef.current)) {
               event.preventDefault();
               cancelEdit.current = event.key === "Escape";
-              (event.target as HTMLElement).blur();
+              moveRef.current?.focus({ preventScroll: true });
             }
           }}
           onBlur={(event) => {

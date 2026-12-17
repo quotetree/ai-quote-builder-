@@ -2216,6 +2216,11 @@ export default function ProposalTemplateModal({
             <div className="flex items-center gap-2 text-xs text-gray-600">
               {selectedElement && selectedElement.type !== "quote" && (
                 <>
+                  {(selectedElement.type === "text" || selectedElement.type === "custom_variable") && (
+                    <span className="hidden xl:inline text-gray-500" title="Shift + arrow moves 10 px. Enter edits. Escape returns to positioning.">
+                      ↑ ↓ ← → Nudge · Shift ×10
+                    </span>
+                  )}
                   <span className="hidden lg:inline tabular-nums text-gray-500">
                     X {Math.round(selectedElement.x)} · Y {Math.round(selectedElement.y)} · W {Math.round(selectedElement.w)}
                   </span>

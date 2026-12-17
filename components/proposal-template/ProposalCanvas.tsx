@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { alignBox, resizeWidth } from "./alignment";
+import { alignBox, resizeWidth, nudgeDelta } from "./alignment";
 import { ProposalRecipient, ResizeHandle, TemplatePage } from "./proposalTemplateTypes";
 import { QuoteWithProfile } from "./QuoteBlock";
 import ProposalPage, {
@@ -245,15 +245,15 @@ export default function ProposalCanvas({
           target.closest("[data-element-id]")?.querySelector<HTMLButtonElement>("[data-move]")?.focus();
           return;
         }
-        if (!target.closest("[data-move]")) return;
-        const step = event.shiftKey ? 10 : 1;
-        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
-        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-        if (!dx && !dy) return;
+        if (!target.closest("[data-move]") || event.nativeEvent.isComposing || dragRef.current || resizeDragRef.current) return;
+        const delta = nudgeDelta(event.key, event.shiftKey);
+        if (!delta) return;
+        const pageIndex = pages.findIndex(page => page.elements.some(el => el.id === selectedElementId));
+        if (pageIndex < 0 || target.closest("[data-element-id]")?.getAttribute("data-element-id") !== selectedElementId) return;
         event.preventDefault();
         event.stopPropagation();
-        onMoveElement(selectedElementId, dx, dy, activePageIndex);
-        onCommitMove(selectedElementId, activePageIndex, pages);
+        onMoveElement(selectedElementId, delta.dx, delta.dy, pageIndex);
+        onCommitMove(selectedElementId, pageIndex, pages);
       }}
       className="flex-1 overflow-auto bg-gray-100 flex flex-col py-4"
       onMouseDown={(e) => {
