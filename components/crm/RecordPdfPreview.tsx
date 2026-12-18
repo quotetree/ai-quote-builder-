@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Loader2, X } from "lucide-react";
+import Link from "next/link";
+import { Download, ExternalLink, Loader2, X } from "lucide-react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { fetchProposalPdf } from "@/lib/proposal/downloadProposal";
 import { btnIcon, btnSecondary, text } from "./ui";
@@ -68,7 +69,8 @@ function PdfPage({ pdf, number }: { pdf: PDFDocumentProxy; number: number }) {
   );
 }
 
-export default function RecordPdfPreview({ record, kind, onDismiss }: {
+export default function RecordPdfPreview({ record, kind, openHref, onDismiss }: {
+  openHref: string;
   record: PdfRecord | null;
   kind: "quotes" | "proposals";
   onDismiss: () => void;
@@ -126,6 +128,7 @@ export default function RecordPdfPreview({ record, kind, onDismiss }: {
   }, [record, kind, signed, retry]);
 
   if (!record) return null;
+  const openLabel = kind === "quotes" ? "Open in Drive" : "Open in Proposal";
   const filename = `${record.quote_number}_${record.quote_name}_${label}.pdf`.replace(/[\\/:*?"<>|]/g, "_");
   return (
     <dialog ref={dialog} aria-labelledby="record-preview-title" onCancel={onDismiss}
@@ -137,6 +140,9 @@ export default function RecordPdfPreview({ record, kind, onDismiss }: {
             <h2 id="record-preview-title" className={`${text.sectionTitle} truncate`}>{record.quote_name || record.quote_number}</h2>
             <p className={text.label}>{label} PDF · {record.quote_number}{pdf && ` · ${pdf.numPages} ${pdf.numPages === 1 ? "page" : "pages"}`}</p>
           </div>
+          <Link href={openHref} className={btnSecondary} aria-label={openLabel} title={openLabel}>
+            <ExternalLink size={15} /><span className="hidden sm:inline">{openLabel}</span>
+          </Link>
           {url && <a href={url} download={filename} className={btnSecondary} aria-label="Download PDF">
             <Download size={15} /><span className="hidden sm:inline">Download PDF</span>
           </a>}

@@ -153,11 +153,11 @@ export default function OpportunityDetail() {
   ) : (
     <EmptyState
       icon={FolderPlus}
-      title="No quote folder yet"
-      description="Create a quote folder to start quoting this project."
+      title="No Drive folder yet"
+      description="Create a Drive folder to start quoting this project."
       action={
         <button type="button" onClick={() => void openProject()} disabled={busy} className={btnPrimary}>
-          <FolderPlus size={14} /> Create quote folder
+          <FolderPlus size={14} /> Create Drive folder
         </button>
       }
     />
@@ -193,7 +193,7 @@ export default function OpportunityDetail() {
           <>
             <button type="button" onClick={() => void openProject()} disabled={busy} className={btnSecondary}>
               {opp.project_id ? <ExternalLink size={14} /> : <FolderPlus size={14} />}
-              {opp.project_id ? "Open quote folder" : "Create quote folder"}
+              {opp.project_id ? "Open in Drive" : "Create Drive folder"}
             </button>
             <OverflowMenu
               items={[{ label: "Delete project", icon: Trash2, danger: true, onClick: () => void remove() }]}

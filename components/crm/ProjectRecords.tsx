@@ -90,11 +90,11 @@ export default function ProjectRecords({ projectId, kind }: Props) {
       icon={ExternalLink}
       title={`No ${kind} yet`}
       description={quotes
-        ? "Open the quote folder to build quotes for this project."
+        ? "Open Drive to build quotes for this project."
         : "Open the proposal builder to create a proposal for this project."}
       action={
         <Link href={quotes ? drive : section} className={btnPrimary}>
-          <ExternalLink size={14} /> {quotes ? "Open quote folder" : "Open proposal builder"}
+          <ExternalLink size={14} /> {quotes ? "Open in Drive" : "Open proposal builder"}
         </Link>
       }
     />
@@ -138,7 +138,7 @@ export default function ProjectRecords({ projectId, kind }: Props) {
           </li>
         ))}
       </ul>
-      <RecordPdfPreview record={preview} kind={kind} onDismiss={() => setPreview(null)} />
+      <RecordPdfPreview openHref={quotes ? drive : `${section}?quoteId=${preview?.id ?? ""}`} record={preview} kind={kind} onDismiss={() => setPreview(null)} />
     </div>
   );
 }
