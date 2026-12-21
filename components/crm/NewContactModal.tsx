@@ -20,15 +20,17 @@ export default function NewContactModal({
   onClose,
   onCreated,
   defaultAccountId = null,
+  initialName = "",
 }: {
   onClose: () => void;
   onCreated?: (contact: CrmContact) => void;
   defaultAccountId?: string | null;
+  initialName?: string;
 }) {
   const { createContact, accounts, userId } = useCrm();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [title, setTitle] = useState("");
   const [newAccountName, setNewAccountName] = useState<string | null>(null);
   const [accountId, setAccountId] = useState<string | null>(defaultAccountId);

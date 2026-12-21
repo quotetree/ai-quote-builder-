@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import NewAccountModal from "./NewAccountModal";
+import NewContactModal from "./NewContactModal";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
 import {
@@ -34,6 +35,7 @@ export default function NewOpportunityModal({
   const [name, setName] = useState("");
   const [accountId, setAccountId] = useState<string | null>(defaultAccountId);
   const [newAccountName, setNewAccountName] = useState<string | null>(null);
+  const [newContactName, setNewContactName] = useState<string | null>(null);
   const [contactId, setContactId] = useState<string | null>(defaultContactId);
   const [stageId, setStageId] = useState<string>(
     defaultStageId ?? stages.find((s) => s.kind === "open")?.id ?? stages[0]?.id ?? ""
@@ -51,15 +53,15 @@ export default function NewOpportunityModal({
     [accounts]
   );
 
-  // Contacts of the chosen account first; with no account chosen, every contact is offered.
+  // Keep a selected contact visible even if it has no account.
   const contactOptions = useMemo(() => {
-    const pool = accountId ? contacts.filter((c) => c.account_id === accountId) : contacts;
+    const pool = accountId ? contacts.filter((c) => c.account_id === accountId || (!c.account_id && c.id === contactId)) : contacts;
     return pool.map((c) => ({
       value: c.id,
       label: contactDisplayName(c),
       sublabel: c.title ?? undefined,
     }));
-  }, [contacts, accountId]);
+  }, [contacts, accountId, contactId]);
 
   const handleAccountChange = (id: string | null) => {
     setAccountId(id);
@@ -119,6 +121,20 @@ export default function NewOpportunityModal({
     }
   };
 
+  if (newContactName !== null) {
+    return (
+      <NewContactModal
+        initialName={newContactName}
+        defaultAccountId={accountId}
+        onCreated={(contact) => {
+          setContactId(contact.id);
+          if (contact.account_id) setAccountId(contact.account_id);
+        }}
+        onClose={() => setNewContactName(null)}
+      />
+    );
+  }
+
   if (newAccountName !== null) {
     return (
       <NewAccountModal
@@ -169,7 +185,8 @@ export default function NewOpportunityModal({
             value={contactId}
             options={contactOptions}
             onChange={handleContactChange}
-            emptyLabel="NA"
+            createAction={{ label: "Create new contact", onCreate: setNewContactName }}
+            emptyLabel="No contact yet"
             placeholder="Search contacts…"
           />
         </Field>
