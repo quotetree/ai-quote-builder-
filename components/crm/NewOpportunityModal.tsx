@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import NewAccountModal from "./NewAccountModal";
 import toast from "react-hot-toast";
 import { useCrm } from "@/components/crm/CrmProvider";
 import {
@@ -32,6 +33,7 @@ export default function NewOpportunityModal({
 
   const [name, setName] = useState("");
   const [accountId, setAccountId] = useState<string | null>(defaultAccountId);
+  const [newAccountName, setNewAccountName] = useState<string | null>(null);
   const [contactId, setContactId] = useState<string | null>(defaultContactId);
   const [stageId, setStageId] = useState<string>(
     defaultStageId ?? stages.find((s) => s.kind === "open")?.id ?? stages[0]?.id ?? ""
@@ -117,6 +119,16 @@ export default function NewOpportunityModal({
     }
   };
 
+  if (newAccountName !== null) {
+    return (
+      <NewAccountModal
+        initialName={newAccountName}
+        onCreated={(account) => handleAccountChange(account.id)}
+        onClose={() => setNewAccountName(null)}
+      />
+    );
+  }
+
   return (
     <CrmModal
       title="New Project"
@@ -147,7 +159,8 @@ export default function NewOpportunityModal({
             value={accountId}
             options={accountOptions}
             onChange={handleAccountChange}
-            emptyLabel="NA"
+            createAction={{ label: "Create new account", onCreate: setNewAccountName }}
+            emptyLabel="No account yet"
             placeholder="Search accounts…"
           />
         </Field>
