@@ -329,6 +329,14 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
           {/* Navigation Items */}
           <nav aria-label="Primary" className={`space-y-0.5 ${showExpanded ? "" : "flex flex-col items-center"}`}>
             <NavItem
+              icon={FolderPlus}
+              label="New Project"
+              expanded={showExpanded}
+              isMobile={isMobile}
+              active={isHomePage}
+              onClick={() => navigateAndClose("/dashboard")}
+            />
+            <NavItem
               icon={BookOpen}
               label="Price Book"
               expanded={showExpanded}
@@ -353,14 +361,6 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
               isMobile={isMobile}
               active={!!pathname?.startsWith("/crm/tasks")}
               onClick={() => navigateAndClose("/crm/tasks")}
-            />
-            <NavItem
-              icon={FolderPlus}
-              label="New Project"
-              expanded={showExpanded}
-              isMobile={isMobile}
-              active={isHomePage}
-              onClick={() => navigateAndClose("/dashboard")}
             />
           </nav>
         </div>

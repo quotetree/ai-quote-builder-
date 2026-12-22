@@ -169,6 +169,18 @@ export default function PlgHomePage() {
             <button
               type="button"
               onClick={openAuthModal}
+              className={`flex items-center gap-3 rounded-lg bg-gray-200 text-sm ${
+                sidebarOpen ? "w-full px-3 py-2" : "p-2"
+              }`}
+              title="New Project"
+            >
+              <FolderPlus size={18} />
+              {sidebarOpen && <span>New Project</span>}
+            </button>
+
+            <button
+              type="button"
+              onClick={openAuthModal}
               className={`flex items-center gap-3 rounded-lg text-sm transition-colors hover:bg-gray-200 ${
                 sidebarOpen ? "w-full px-3 py-2" : "p-2"
               }`}
@@ -188,18 +200,6 @@ export default function PlgHomePage() {
             >
               <BookOpen size={18} />
               {sidebarOpen && <span>Price Book</span>}
-            </button>
-
-            <button
-              type="button"
-              onClick={openAuthModal}
-              className={`flex items-center gap-3 rounded-lg bg-gray-200 text-sm ${
-                sidebarOpen ? "w-full px-3 py-2" : "p-2"
-              }`}
-              title="New Project"
-            >
-              <FolderPlus size={18} />
-              {sidebarOpen && <span>New Project</span>}
             </button>
           </div>
         </div>
