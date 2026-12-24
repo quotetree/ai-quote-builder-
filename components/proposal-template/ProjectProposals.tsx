@@ -128,14 +128,16 @@ export default function ProjectProposals({ projectId, userId }: {
   );
 
   const results = saved.filter((q) => matchesProposal(q, search));
-  const newProposal = (
+  const newProposal = (compact = false) => (
     <button
       type="button"
-      className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#2d4a2d] px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#243d24] disabled:cursor-not-allowed disabled:opacity-50"
+      aria-label="New Proposal"
+      title="New Proposal"
+      className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#2d4a2d] text-sm font-semibold text-white transition-colors hover:bg-[#243d24] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "w-20" : "px-3.5"}`}
       onClick={chooseSource}
       disabled={busy || !canLeave}
     >
-      <Plus size={15} /> New Proposal
+      <Plus size={15} /> {compact ? "New" : "New Proposal"}
     </button>
   );
   return (
@@ -144,7 +146,7 @@ export default function ProjectProposals({ projectId, userId }: {
         <div className="flex-1 overflow-y-auto bg-gray-50 p-4 sm:p-6">
           <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-2xl font-bold text-gray-900">Proposals</h1>
-            {newProposal}
+            {newProposal()}
           </header>
           <label className="mb-4 flex max-w-md items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm text-gray-500 focus-within:border-brand-green">
             <Search size={16} />
@@ -217,7 +219,7 @@ export default function ProjectProposals({ projectId, userId }: {
             <ProposalTemplateModal
               key={current?.id ?? "draft"}
               inline isOpen
-              projectAction={current && !current.proposal ? null : newProposal}
+              projectAction={current && !current.proposal ? null : newProposal(!!current?.proposal)}
               projectId={projectId}
               quoteId={current?.id}
               quoteName={current?.quote_name}

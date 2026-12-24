@@ -1735,7 +1735,7 @@ export default function ProposalTemplateModal({
                       onClick={() => setSendDropdownOpen((v) => !v)}
                       aria-expanded={sendDropdownOpen}
                       disabled={downloadingPDF || uploading || preparingLink}
-                      className="flex items-center gap-1.5 text-sm font-semibold text-white bg-[#2d4a2d] hover:bg-[#243d24] disabled:opacity-50 disabled:cursor-not-allowed transition-colors px-3.5 py-1.5 rounded-md"
+                      className={`flex items-center gap-1.5 text-sm font-semibold text-white bg-[#2d4a2d] hover:bg-[#243d24] disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${projectAction && !preparingLink && !downloadingPDF ? "h-8 w-20 justify-center" : "px-3.5 py-1.5"} rounded-md`}
                     >
                       {preparingLink ? "Saving…" : downloadingPDF ? "Generating PDF…" : "Send"}
                       <ChevronDown size={12} strokeWidth={2.5} />
