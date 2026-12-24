@@ -146,6 +146,7 @@ interface ProposalTemplateModalProps {
   initialPreview?: boolean;
   /** A first project draft is a copy, never the editable organization template. */
   startFromTemplate?: boolean;
+  projectAction?: React.ReactNode;
   onChooseQuote?: () => void;
   draftKey?: string;
   onCreated?: (proposalId: string) => void;
@@ -165,6 +166,7 @@ export default function ProposalTemplateModal({
   quoteNumber,
   initialPreview,
   startFromTemplate,
+  projectAction,
   onChooseQuote,
   draftKey,
   onCreated,
@@ -1628,7 +1630,7 @@ export default function ProposalTemplateModal({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 py-1">
             {inline && isProjectDraft && !initializing && (
               <button className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-gray-50"
                 disabled={loading || uploading || loadFailed}
@@ -1637,6 +1639,7 @@ export default function ProposalTemplateModal({
                   setShowProposalGenerator(true);
                 }}>Choose template</button>
             )}
+            {inline && (isProjectDraft || initializing || !quoteId) && projectAction}
             {inline && (isProjectDraft || initializing || !quoteId) ? null : inline ? (
               <div className="relative flex items-center gap-2" ref={sendDropdownRef}>
                 {/* Signature status badge */}
@@ -1646,6 +1649,7 @@ export default function ProposalTemplateModal({
                   </span>
                 )}
 
+                {projectAction}
                 {isDocumentLocked ? (
                   /* ── Actions dropdown (document locked / already sent) ── */
                   <>

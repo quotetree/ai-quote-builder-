@@ -19,9 +19,10 @@ interface ProjectWorkspaceProps {
   projectId: string;
   projectName: string;
   isOwner?: boolean;
+  proposalContent?: React.ReactNode;
 }
 
-export default function ProjectWorkspace({ projectId, projectName, isOwner = true }: ProjectWorkspaceProps) {
+export default function ProjectWorkspace({ projectId, projectName, proposalContent, isOwner = true }: ProjectWorkspaceProps) {
   const params = useSearchParams();
   const [mainTab, setMainTab] = useState<MainTabType>(params.get("tab") === "log" ? "log" : "drive");
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -284,35 +285,37 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
 
       <ProjectTabs
         projectId={projectId}
-        active={isChatOpen ? "chat" : mainTab}
-        onDrive={selectDriveTab}
-        onQuotes={selectLogTab}
-        onChat={selectChatTab}
+        active={proposalContent ? "proposal" : isChatOpen ? "chat" : mainTab}
+        onDrive={proposalContent ? undefined : selectDriveTab}
+        onQuotes={proposalContent ? undefined : selectLogTab}
+        onChat={proposalContent ? undefined : selectChatTab}
       />
 
-      <div className="flex-1 overflow-hidden relative min-h-0 min-w-0">
-        <div className={mainTab === "drive" ? "flex h-full min-h-0 min-w-0 flex-col md:flex-row" : "hidden"}>
-          <div
-            className={`flex-1 min-w-0 h-full overflow-y-auto relative ${
-              isChatOpen ? "hidden md:block" : ""
-            }`}
-          >
-            <DrivePanel projectId={projectId} onActiveSpreadsheetChange={handleActiveSpreadsheetChange} />
+      {proposalContent ?? (
+        <div className="flex-1 overflow-hidden relative min-h-0 min-w-0">
+          <div className={mainTab === "drive" ? "flex h-full min-h-0 min-w-0 flex-col md:flex-row" : "hidden"}>
+            <div
+              className={`flex-1 min-w-0 h-full overflow-y-auto relative ${
+                isChatOpen ? "hidden md:block" : ""
+              }`}
+            >
+              <DrivePanel projectId={projectId} onActiveSpreadsheetChange={handleActiveSpreadsheetChange} />
+            </div>
+            {isChatOpen && (
+              <ProjectChatPanel
+                projectId={projectId}
+                projectName={currentProjectName}
+                activeSpreadsheetId={activeSpreadsheetId}
+                onClose={selectDriveTab}
+                className="w-full md:w-[min(380px,38vw)] shrink-0 h-full min-h-0"
+              />
+            )}
           </div>
-          {isChatOpen && (
-            <ProjectChatPanel
-              projectId={projectId}
-              projectName={currentProjectName}
-              activeSpreadsheetId={activeSpreadsheetId}
-              onClose={selectDriveTab}
-              className="w-full md:w-[min(380px,38vw)] shrink-0 h-full min-h-0"
-            />
-          )}
+          <div className={mainTab === "log" ? "h-full overflow-y-auto min-h-0" : "hidden"}>
+            <LogPanel projectId={projectId} linkedQuoteId={logTabActive ? params.get("quoteId") : null} />
+          </div>
         </div>
-        <div className={mainTab === "log" ? "h-full overflow-y-auto min-h-0" : "hidden"}>
-          <LogPanel projectId={projectId} linkedQuoteId={logTabActive ? params.get("quoteId") : null} />
-        </div>
-      </div>
+      )}
 
       {showRenameModal && (
         <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-0 sm:p-4">

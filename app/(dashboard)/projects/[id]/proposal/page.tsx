@@ -1,4 +1,4 @@
-import ProjectTabs from "@/components/ProjectTabs";
+import ProjectWorkspace from "@/components/ProjectWorkspace";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { PROPOSAL_BUILDER_UI_ENABLED } from "@/lib/features/proposalBuilderUi";
@@ -12,18 +12,15 @@ export default async function ProjectProposalPage({ params }: { params: Promise<
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/auth/signin");
   const { data: project } = await supabase.from("projects")
-    .select("id, project_name").eq("id", id).single();
+    .select("id, project_name, user_id").eq("id", id).single();
   if (!project) redirect("/dashboard");
 
   return (
-    <div className="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-col bg-white md:h-screen">
-      <ProjectTabs projectId={project.id} active="proposal" />
-      <ProjectProposals
-        key={project.id}
-        projectId={project.id}
-        projectName={project.project_name}
-        userId={user.id}
-      />
-    </div>
+    <ProjectWorkspace
+      projectId={project.id}
+      projectName={project.project_name}
+      isOwner={project.user_id === user.id}
+      proposalContent={<ProjectProposals key={project.id} projectId={project.id} userId={user.id} />}
+    />
   );
 }

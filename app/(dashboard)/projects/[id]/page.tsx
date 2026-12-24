@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import ProjectWorkspace from "@/components/ProjectWorkspace";
 
-export default async function ProjectPage({ params }: { params: { id: string } }) {
+export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -13,7 +13,7 @@ export default async function ProjectPage({ params }: { params: { id: string } }
   }
 
   // Await params for Next.js 15+
-  const { id } = await Promise.resolve(params);
+  const { id } = await params;
 
   const { data: project } = await supabase
     .from("projects")

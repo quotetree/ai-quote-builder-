@@ -19,9 +19,8 @@ const SpreadsheetEditor = dynamic(() => import("@/components/SpreadsheetEditor")
 type Selection = { quoteId: string; preview?: boolean };
 const action = "inline-flex items-center gap-1.5 rounded-md px-2.5 py-2 text-xs font-medium text-gray-600 hover:bg-gray-100 disabled:opacity-40";
 
-export default function ProjectProposals({ projectId, projectName, userId }: {
+export default function ProjectProposals({ projectId, userId }: {
   projectId: string;
-  projectName: string;
   userId: string;
 }) {
   const supabase = useMemo(() => createClient(), []);
@@ -129,38 +128,24 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
   );
 
   const results = saved.filter((q) => matchesProposal(q, search));
+  const newProposal = (
+    <button
+      type="button"
+      className="flex items-center gap-1.5 whitespace-nowrap rounded-md bg-[#2d4a2d] px-3.5 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-[#243d24] disabled:cursor-not-allowed disabled:opacity-50"
+      onClick={chooseSource}
+      disabled={busy || !canLeave}
+    >
+      <Plus size={15} /> New Proposal
+    </button>
+  );
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-          {canGoBack ? (
-            <button className={action} disabled={!canLeave} onClick={showHome}>
-              <ArrowLeft size={14} /> {saved.length > 1 ? "All proposals" : "Back"}
-            </button>
-          ) : (
-            <Link className="truncate text-gray-500 hover:underline" href={drive}>{projectName}</Link>
-          )}
-          <span className="text-gray-300">/</span>
-          <h1 className="font-medium text-gray-900">{list ? "Proposals" : "Proposal"}</h1>
-          {current?.proposal && (
-            <span className="shrink-0 text-xs text-gray-500" role="status">
-              {save.saving ? "Saving…" : save.saved ? "Saved" : "Not saved"}
-            </span>
-          )}
-        </div>
-        {(list || current?.proposal || !current) && (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 rounded-md bg-brand-green px-3 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
-            onClick={chooseSource}
-            disabled={busy || !canLeave}
-          >
-            <Plus size={15} /> New Proposal
-          </button>
-        )}
-      </header>
       {list ? (
         <div className="flex-1 overflow-y-auto bg-gray-50 p-4 sm:p-6">
+          <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-2xl font-bold text-gray-900">Proposals</h1>
+            {newProposal}
+          </header>
           <label className="mb-4 flex max-w-md items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm text-gray-500 focus-within:border-brand-green">
             <Search size={16} />
             <input type="search" aria-label="Search proposals" className="w-full outline-none" value={search}
@@ -201,7 +186,17 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 border-b bg-gray-50 px-4 py-2 text-[13px] text-gray-600">
-            {!current ? (
+            {canGoBack && (
+              <button className="inline-flex items-center gap-1.5 font-medium hover:text-gray-900 disabled:opacity-50" disabled={!canLeave} onClick={showHome}>
+                <ArrowLeft size={14} /> {saved.length > 1 ? "All proposals" : "Back"}
+              </button>
+            )}
+            {current?.proposal && (
+              <span className="order-last ml-auto text-xs text-gray-500" role="status">
+                {save.saving ? "Saving…" : save.saved ? "Saved" : "Not saved"}
+              </span>
+            )}
+            {saved.length > 1 ? null : !current ? (
               <span>Add recipients and edit your draft here. Choose New Proposal to attach a quote before saving or sending.</span>
             ) : saved.length === 0 && available.length > 1 ? (
               <label className="flex min-w-0 items-center gap-2">
@@ -222,6 +217,7 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
             <ProposalTemplateModal
               key={current?.id ?? "draft"}
               inline isOpen
+              projectAction={current && !current.proposal ? null : newProposal}
               projectId={projectId}
               quoteId={current?.id}
               quoteName={current?.quote_name}
