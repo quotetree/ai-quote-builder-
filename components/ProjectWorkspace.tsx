@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { MessageSquare, FolderOpen, FileText, MoreHorizontal, Trash2, Edit2, Share2, Copy, ExternalLink } from "lucide-react";
+import ProjectTabs, { PROJECT_CHAT_TAB_ENABLED } from "./ProjectTabs";
+import { MoreHorizontal, Trash2, Edit2, Share2, Copy, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -200,8 +201,14 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
     };
   }, []);
 
-  const driveTabActive = mainTab === "drive" && !isChatOpen;
-  const chatTabActive = isChatOpen;
+  const requestedTab = params.get("tab");
+  useEffect(() => {
+    setMainTab(requestedTab === "log" ? "log" : "drive");
+    const openChat = PROJECT_CHAT_TAB_ENABLED && requestedTab === "chat";
+    setIsChatOpen(openChat);
+    if (openChat) closeSidebar();
+  }, [projectId, requestedTab, closeSidebar]);
+
   const logTabActive = mainTab === "log";
 
   return (
@@ -275,41 +282,13 @@ export default function ProjectWorkspace({ projectId, projectName, isOwner = tru
         </div>
       </div>
 
-      <div className="flex border-b border-gray-200 bg-white px-2 sm:px-4 overflow-x-auto">
-        <button
-          onClick={selectDriveTab}
-          className={`px-3 sm:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 min-h-11 shrink-0 ${
-            driveTabActive
-              ? "border-gray-900 text-gray-900"
-              : "border-transparent text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          <FolderOpen size={16} className="opacity-70" />
-          Drive
-        </button>
-        <button
-          onClick={selectChatTab}
-          className={`px-3 sm:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 min-h-11 shrink-0 ${
-            chatTabActive
-              ? "border-gray-900 text-gray-900"
-              : "border-transparent text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          <MessageSquare size={16} className="opacity-70" />
-          Chat
-        </button>
-        <button
-          onClick={selectLogTab}
-          className={`px-3 sm:px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 min-h-11 shrink-0 ${
-            logTabActive
-              ? "border-gray-900 text-gray-900"
-              : "border-transparent text-gray-600 hover:text-gray-900"
-          }`}
-        >
-          <FileText size={16} className="opacity-70" />
-          Log
-        </button>
-      </div>
+      <ProjectTabs
+        projectId={projectId}
+        active={isChatOpen ? "chat" : mainTab}
+        onDrive={selectDriveTab}
+        onQuotes={selectLogTab}
+        onChat={selectChatTab}
+      />
 
       <div className="flex-1 overflow-hidden relative min-h-0 min-w-0">
         <div className={mainTab === "drive" ? "flex h-full min-h-0 min-w-0 flex-col md:flex-row" : "hidden"}>

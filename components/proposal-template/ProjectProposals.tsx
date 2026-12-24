@@ -130,7 +130,7 @@ export default function ProjectProposals({ projectId, projectName, userId }: {
 
   const results = saved.filter((q) => matchesProposal(q, search));
   return (
-    <section className="flex h-[calc(100dvh-3.5rem)] min-w-0 flex-col bg-white md:h-screen">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-white">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
           {canGoBack ? (

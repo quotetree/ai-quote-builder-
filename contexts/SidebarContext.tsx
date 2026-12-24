@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 
 interface SidebarContextType {
   isOpen: boolean;
@@ -36,7 +36,7 @@ export function SidebarProvider({ children }: { children: ReactNode }) {
 
   const toggleSidebar = () => setIsOpen((prev) => !prev);
   const openSidebar = () => setIsOpen(true);
-  const closeSidebar = () => setIsOpen(false);
+  const closeSidebar = useCallback(() => setIsOpen(false), []);
 
   return (
     <SidebarContext.Provider

@@ -8,7 +8,6 @@ import {
   FolderPlus,
   FolderOpen,
   FolderClosed,
-  FileText,
   LogOut,
   ChevronRight,
   Lock,
@@ -95,7 +94,7 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
   const { isOpen, isMobile, closeSidebar, openSidebar } = useSidebar();
   const [searchQuery, setSearchQuery] = useState("");
   const [familyFilter, setFamilyFilter] = useState<string>("all");
-  const [expandedProjects, setExpandedProjects] = useState<Set<string>>(new Set());
+
   const [priceBookOpen, setPriceBookOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [personalizationOpen, setPersonalizationOpen] = useState(false);
@@ -117,9 +116,6 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
   const pathname = usePathname();
   const activeProject = pathname?.match(/^\/projects\/([^/]+)/)?.[1];
 
-  useEffect(() => {
-    if (activeProject) setExpandedProjects((prev) => new Set(prev).add(activeProject));
-  }, [activeProject, pathname]);
   const router = useRouter();
   const supabase = createClient();
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
@@ -238,7 +234,7 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
       : "w-14";
 
   const navigateAndClose = (href: string) => {
-    // Re-selecting a section should also return from Log, Chat or an open proposal.
+    // Re-selecting the current project returns to Drive.
     if (pathname === href && href.startsWith("/projects/")) {
       window.dispatchEvent(new Event("projectSectionSelected"));
     }
@@ -421,31 +417,15 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
               <div className="space-y-0.5 flex-1 min-h-0">
                 {filteredProjects.map(({ id, project_name }) => {
                   const drive = `/projects/${id}`;
-                  const expanded = expandedProjects.has(id);
-                  const FolderIcon = expanded ? FolderOpen : FolderClosed;
+                  const FolderIcon = activeProject === id ? FolderOpen : FolderClosed;
                   const rowHeight = isMobile ? "min-h-11" : "h-9";
-                  const sections = [
-                    { name: "Drive", href: drive, icon: FolderClosed },
-                    ...(PROPOSAL_BUILDER_UI_ENABLED
-                      ? [{ name: "Proposal", href: `${drive}/proposal`, icon: FileText }]
-                      : []),
-                  ];
                   return (
                     <div key={id} className="text-[13px]">
                       <button
                         type="button"
                         title={project_name}
-                        aria-expanded={expanded}
-                        onClick={() => {
-                          setExpandedProjects((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(id)) next.delete(id);
-                            else next.add(id);
-                            return next;
-                          });
-                          // Open a new project's Drive without dismissing the mobile drawer.
-                          if (!expanded && activeProject !== id) router.push(drive);
-                        }}
+                        aria-current={activeProject === id ? "page" : undefined}
+                        onClick={() => navigateAndClose(drive)}
                         className={`flex w-full items-center gap-2.5 rounded-md px-2.5 text-left transition-colors hover:bg-gray-200/60 ${rowHeight} ${
                           activeProject === id ? "bg-gray-200/60 text-gray-900 font-medium" : "text-gray-700"
                         }`}
@@ -453,23 +433,6 @@ export default function NewSidebar({ userEmail, userName }: NewSidebarProps) {
                         <FolderIcon size={17} strokeWidth={1.75} className="shrink-0" />
                         <span className="truncate">{project_name}</span>
                       </button>
-                      {expanded && (
-                        <div className="ml-3 my-1 border-l border-gray-200 space-y-0.5">
-                          {sections.map(({ name, href, icon: Icon }) => (
-                            <button
-                              type="button"
-                              key={href}
-                              aria-current={pathname === href ? "page" : undefined}
-                              onClick={() => navigateAndClose(href)}
-                              className={`flex items-center gap-2 px-3 w-full rounded-md transition-colors ${rowHeight} ${
-                                pathname === href ? "bg-brand-green/10 text-brand-green font-medium" : "text-gray-600 hover:bg-gray-200/60"
-                              }`}
-                            >
-                              <Icon size={15} />{name}
-                            </button>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   );
                 })}
