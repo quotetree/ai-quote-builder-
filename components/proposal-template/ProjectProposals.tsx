@@ -133,11 +133,11 @@ export default function ProjectProposals({ projectId, userId }: {
       type="button"
       aria-label="New Proposal"
       title="New Proposal"
-      className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#2d4a2d] text-sm font-semibold text-white transition-colors hover:bg-[#243d24] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "w-20" : "px-3.5"}`}
+      className={`flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[#2d4a2d] text-sm font-semibold text-white transition-colors hover:bg-[#243d24] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "w-24" : "px-3.5"}`}
       onClick={chooseSource}
       disabled={busy || !canLeave}
     >
-      <Plus size={15} /> {compact ? "New" : "New Proposal"}
+      <Plus size={15} /> {compact ? "Proposal" : "New Proposal"}
     </button>
   );
   return (
