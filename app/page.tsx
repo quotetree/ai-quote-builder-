@@ -1,23 +1,24 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
-import PlgHomePage from "@/components/plg/PlgHomePage";
+import QuoteTreeHome from "./QuoteTreeHome";
 
 // Force dynamic rendering - don't cache this page
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function Home({
-  searchParams,
+  searchParams: query,
 }: {
-  searchParams: {
+  searchParams: Promise<{
     code?: string;
     type?: string;
     next?: string;
     error?: string;
     error_code?: string;
     error_description?: string;
-  };
+  }>;
 }) {
+  const searchParams = await query;
   // Handle password reset codes that come to root URL
   if (searchParams.code) {
     console.log("=== CODE EXCHANGE ATTEMPT ===");
@@ -67,5 +68,5 @@ export default async function Home({
     redirect("/dashboard");
   }
 
-  return <PlgHomePage />;
+  return <QuoteTreeHome />;
 }
