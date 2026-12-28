@@ -96,7 +96,7 @@ export default function InquiryButton() {
           ))}
           {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
           <button type="submit" disabled={pending} className={buttonStyle + " w-full"}>
-            {pending ? "Submitting…" : "Continue to Calendly"}
+            {pending ? "Submitting…" : "Submit to continue"}
           </button>
         </form>
       </dialog>
