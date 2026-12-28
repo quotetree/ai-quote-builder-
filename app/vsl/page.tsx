@@ -1,3 +1,4 @@
+import { bookingUrl } from "../booking";
 import Image from "next/image";
 import Link from "next/link";
 import { Clock, Phone, Rocket, SlidersHorizontal } from "lucide-react";
@@ -101,7 +102,7 @@ export default function VslPage() {
 function BookingLink() {
   return (
     <a
-      href="https://calendly.com/quotetree/30min?month=2026-12"
+      href={bookingUrl}
       className="inline-block rounded-xl bg-[#103c31] px-8 py-4 text-lg font-bold text-white hover:bg-[#116449]"
     >
       See how it works

@@ -1,5 +1,7 @@
 "use client";
 
+import { bookingUrl } from "./booking";
+
 import { useId, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 
@@ -48,7 +50,7 @@ export default function InquiryButton() {
       setProgress(50);
       if (dialog.current?.open) {
         dialog.current.close();
-        document.getElementById("walkthrough")?.scrollIntoView();
+        window.location.assign(bookingUrl);
       }
     } catch {
       setError("We couldn’t save your details. Please try again.");
@@ -94,7 +96,7 @@ export default function InquiryButton() {
           ))}
           {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
           <button type="submit" disabled={pending} className={buttonStyle + " w-full"}>
-            {pending ? "Submitting…" : "Watch the demo"}
+            {pending ? "Submitting…" : "Continue to Calendly"}
           </button>
         </form>
       </dialog>
