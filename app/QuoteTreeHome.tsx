@@ -44,11 +44,11 @@ export default function QuoteTreeHome() {
             For low-voltage contractors
           </p>
           <h1 className="mt-7 text-balance text-[clamp(2.25rem,5.6vw,5rem)] font-extrabold leading-[1.05] tracking-[-0.045em]">
-            Turn your site walk into<br />
-            <span className="font-serif text-[1.08em] font-normal italic tracking-[-0.04em] text-[#108454]">a quote ready to send.</span>
+            Automate Your Entire Sales Process<br />
+            <span className="font-serif text-[1.08em] font-normal italic tracking-[-0.04em] text-[#108454]">From Quote to Invoice.</span>
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-[#303c36] sm:text-xl">
-            Tell QuoteTree AI what the job needs. It uses your parts, labor rates and margins to build a quote, draft the proposal and prepare the follow-up email.
+            Your AI sales assistant builds quotes, creates proposals, follows up with customers, and handles invoicing, all within a CRM customized to your business.
           </p>
           <div className="mt-7">
             <WalkthroughLink />
