@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, Clock, Phone, Rocket, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, Clock, Phone, Rocket, SlidersHorizontal } from "lucide-react";
 
 const steps = [
   {
@@ -51,9 +51,9 @@ export default function QuoteTreeHome() {
           <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-[#303c36] sm:text-xl">
             Tell QuoteTree AI what the job needs. It uses your parts, labor rates and margins to build a quote, draft the proposal and prepare the follow-up email.
           </p>
-          <a href="#walkthrough" className="mt-7 inline-flex items-center justify-center gap-3 rounded-xl bg-[#103c31] px-8 py-4 text-lg font-bold text-white hover:bg-[#116449]">
-            See how it works <ArrowDown size={20} aria-hidden />
-          </a>
+          <div className="mt-7">
+            <WalkthroughLink />
+          </div>
           <figure id="walkthrough" className="mx-auto mt-6 max-w-4xl scroll-mt-6">
             <div className="rounded-2xl border border-[#d6e1d9] bg-white p-1.5 shadow-xl shadow-emerald-950/10 sm:rounded-3xl sm:p-3">
               <video
@@ -85,10 +85,22 @@ export default function QuoteTreeHome() {
             </li>
           ))}
         </ol>
+        <div className="mt-12 text-center">
+          <WalkthroughLink backToVideo />
+        </div>
       </section>
       <footer className="bg-[#103c31] py-7 text-center text-sm text-emerald-100">
         © {new Date().getFullYear()} QuoteTree.ai. All rights reserved.
       </footer>
     </main>
+  );
+}
+
+function WalkthroughLink({ backToVideo = false }: { backToVideo?: boolean }) {
+  const Arrow = backToVideo ? ArrowUp : ArrowDown;
+  return (
+    <a href="#walkthrough" className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#103c31] px-8 py-4 text-lg font-bold text-white hover:bg-[#116449]">
+      See how it works <Arrow size={20} aria-hidden />
+    </a>
   );
 }
