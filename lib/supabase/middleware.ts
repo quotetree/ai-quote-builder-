@@ -56,6 +56,7 @@ export async function updateSession(request: NextRequest) {
     !request.nextUrl.pathname.startsWith("/pricing") &&
     !request.nextUrl.pathname.startsWith("/welcome") &&
     !(isProposalExport && hasExportToken) &&
+    request.nextUrl.pathname !== "/bsl" &&
     request.nextUrl.pathname !== "/"
   ) {
     // no user, potentially respond by redirecting the user to the login page
