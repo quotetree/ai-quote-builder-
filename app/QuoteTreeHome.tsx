@@ -1,3 +1,4 @@
+import InquiryButton from "./InquiryButton";
 import Image from "next/image";
 import Link from "next/link";
 import { Clock, Phone, Rocket, SlidersHorizontal } from "lucide-react";
@@ -51,7 +52,7 @@ export default function QuoteTreeHome() {
             Your AI sales assistant builds quotes, creates proposals, follows up with customers, and handles invoicing, all within a CRM customized to your business.
           </p>
           <div className="mt-7">
-            <WalkthroughLink />
+            <InquiryButton />
           </div>
           <figure id="walkthrough" className="mx-auto mt-6 max-w-4xl scroll-mt-6">
             <div className="rounded-2xl border border-[#d6e1d9] bg-white p-1.5 shadow-xl shadow-emerald-950/10 sm:rounded-3xl sm:p-3">
@@ -85,20 +86,12 @@ export default function QuoteTreeHome() {
           ))}
         </ol>
         <div className="mt-12 text-center">
-          <WalkthroughLink />
+          <InquiryButton />
         </div>
       </section>
       <footer className="bg-[#103c31] py-7 text-center text-sm text-emerald-100">
         © {new Date().getFullYear()} QuoteTree.ai. All rights reserved.
       </footer>
     </main>
-  );
-}
-
-function WalkthroughLink() {
-  return (
-    <a href="#walkthrough" className="inline-flex items-center justify-center rounded-xl bg-[#103c31] px-8 py-4 text-lg font-bold text-white hover:bg-[#116449]">
-      See how it works
-    </a>
   );
 }

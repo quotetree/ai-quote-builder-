@@ -6,14 +6,23 @@ import { google } from 'googleapis';
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { full_name, email, phone, company_name } = body;
+    const clean = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+    const full_name = clean(body?.full_name);
+    const email = clean(body?.email);
+    const phone = clean(body?.phone);
+    const company_name = clean(body?.company_name);
 
     // Validate required fields
-    if (!full_name || !email || !phone || !company_name) {
+    if (!full_name || !email || !phone) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
       );
+    }
+
+    if ([full_name, email, phone, company_name].some(value => /[<>\r\n"]/.test(value) || value.length > 254)
+        || phone.replace(/\D/g, '').length < 7) {
+      return NextResponse.json({ error: 'Check your contact details and try again.' }, { status: 400 });
     }
 
     // Validate email format
@@ -35,7 +44,7 @@ export async function POST(request: NextRequest) {
         full_name,
         email,
         phone,
-        company_name,
+        company_name: company_name || null,
       })
       .select()
       .single();
@@ -54,7 +63,7 @@ export async function POST(request: NextRequest) {
         fullName: full_name,
         email,
         phone,
-        companyName: company_name,
+        companyName: company_name || 'Not provided',
       });
     } catch (emailError) {
       console.error('Email notification failed (non-critical):', emailError);
