@@ -39,7 +39,7 @@ export default function InquiryButton() {
       const response = await fetch("/api/trial-inquiry", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(details),
+        body: JSON.stringify({ ...details, source: "homepage" }),
       });
       if (response.status === 400) {
         setError("Please check your name, phone number and email and try again.");

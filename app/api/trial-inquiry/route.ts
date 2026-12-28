@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { sendTrialInquiryNotification } from '@/lib/email/trialInquiryNotification';
+import { notifyHomepageOptIn } from '@/lib/homepageOptIn';
 import { google } from 'googleapis';
 
 export async function POST(request: NextRequest) {
@@ -55,6 +56,16 @@ export async function POST(request: NextRequest) {
         { error: 'Failed to save inquiry' },
         { status: 500 }
       );
+    }
+
+    if (body.source === 'homepage') {
+      after(() => notifyHomepageOptIn({
+        inquiry_id: inquiry.id,
+        full_name,
+        phone,
+        email,
+        company_name,
+      }));
     }
 
     // Send email notification (non-blocking - don't fail if email fails)
