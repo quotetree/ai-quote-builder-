@@ -18,6 +18,14 @@ export default function InquiryButton() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
+  const [progress, setProgress] = useState(50);
+
+  function updateProgress(event: FormEvent<HTMLFormElement>) {
+    const required = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>("input[required]"));
+    const complete = required.filter(input => input.value.trim() && input.validity.valid);
+    setProgress(50 + Math.round(50 * complete.length / required.length));
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -37,6 +45,7 @@ export default function InquiryButton() {
       }
       if (!response.ok || !(await response.json()).success) throw new Error();
       form.reset();
+      setProgress(50);
       if (dialog.current?.open) {
         dialog.current.close();
         document.getElementById("walkthrough")?.scrollIntoView();
@@ -60,9 +69,19 @@ export default function InquiryButton() {
           className="absolute right-3 top-3 rounded-full p-2 hover:bg-emerald-100">
           <X size={21} aria-hidden />
         </button>
-        <h2 id={title} className="pr-6 text-2xl font-bold tracking-tight">See how it works</h2>
-        <p className="mt-2 text-sm text-[#303c36]">Share your details so QuoteTree can follow up with you about the demo.</p>
-        <form onSubmit={submit} className="mt-5 space-y-4">
+        <h2 id={title} className="px-5 text-balance text-center text-2xl font-bold tracking-tight">Make your next hire an AI assistant</h2>
+        <p className="mt-2 text-balance text-center text-sm text-[#303c36]">Share your details so QuoteTree can follow up with you about the demo.</p>
+        <div role="progressbar" aria-label="Demo request progress" aria-valuenow={progress}
+          className="mt-5 h-6 overflow-hidden rounded-full bg-[#e4e7e4]">
+          <div className="flex h-full items-center justify-center rounded-full bg-[#108454] text-xs font-bold text-white motion-safe:transition-[width]"
+            style={{
+              width: progress + "%",
+              backgroundImage: "repeating-linear-gradient(135deg, transparent 0 9px, #0002 9px 18px)",
+            }}>
+            {progress}%
+          </div>
+        </div>
+        <form onChange={updateProgress} onSubmit={submit} className="mt-5 space-y-4">
           {fields.map(({ label, ...field }) => (
             <label key={field.name} className="block text-sm font-semibold">
               {label}{field.name === "company_name" && <span className="font-normal"> (optional)</span>}
