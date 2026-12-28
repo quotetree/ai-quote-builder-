@@ -29,12 +29,12 @@ const steps = [
 export default function QuoteTreeHome() {
   return (
     <main className="bg-white text-slate-900">
-      <header className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 text-[#0c4f38] sm:gap-7 sm:px-8 sm:py-4">
+      <header className="mx-auto flex max-w-6xl items-center px-4 py-3 text-[#0c4f38] sm:px-8 sm:py-4">
         <Image src="/quotetree-icon.svg" alt="" width={64} height={53} priority />
-        <span className="ml-auto text-xl font-bold tracking-tight sm:text-3xl">
+        <span className="text-xl font-bold tracking-tight sm:text-3xl">
           QuoteTree.ai
         </span>
-        <Link href="/auth/signin" className="rounded-xl border-2 border-current px-4 py-2 font-semibold hover:bg-emerald-50 sm:px-10">
+        <Link href="/auth/signin" className="ml-auto rounded-xl border-2 border-current px-4 py-2 font-semibold hover:bg-emerald-50 sm:px-10">
           Log In
         </Link>
       </header>
@@ -53,10 +53,7 @@ export default function QuoteTreeHome() {
           <a href="#walkthrough" className="mt-7 inline-flex items-center justify-center gap-3 rounded-xl bg-emerald-200 px-8 py-4 text-lg font-bold text-[#062e22] shadow-lg hover:brightness-105">
             See how it works <ArrowDown size={20} aria-hidden />
           </a>
-          <figure id="walkthrough" className="mx-auto mt-9 max-w-4xl scroll-mt-6">
-            <figcaption className="mb-3 text-sm font-medium sm:text-base">
-              Watch a warehouse camera upgrade go from site walk to deposit in 3:46
-            </figcaption>
+          <figure id="walkthrough" className="mx-auto mt-6 max-w-4xl scroll-mt-6">
             <div className="rounded-2xl bg-white/40 p-1.5 shadow-xl sm:rounded-3xl sm:p-3">
               <video
                 className="aspect-video w-full rounded-xl bg-black"
