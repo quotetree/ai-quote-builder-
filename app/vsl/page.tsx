@@ -51,9 +51,6 @@ export default function VslPage() {
           <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-[#303c36] sm:text-xl">
             Your AI sales assistant builds quotes, creates proposals, follows up with customers, and handles invoicing, all within a CRM customized to your business.
           </p>
-          <p className="mt-7 text-3xl font-bold tracking-tight text-[#108454] sm:text-4xl">
-            $297/mo <span aria-hidden="true">👇</span>
-          </p>
           <figure id="walkthrough" className="mx-auto mt-6 max-w-4xl scroll-mt-6">
             <div className="rounded-2xl border border-[#d6e1d9] bg-white p-1.5 shadow-xl shadow-emerald-950/10 sm:rounded-3xl sm:p-3">
               <video
