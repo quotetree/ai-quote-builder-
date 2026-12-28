@@ -29,28 +29,28 @@ const steps = [
 export default function QuoteTreeHome() {
   return (
     <main className="bg-white text-slate-900">
-      <div className="bg-[linear-gradient(180deg,#07182d_0%,#10376a_49%,#287bc4_80%,white_100%)] text-white">
-        <header className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-8 sm:py-6">
-          <div className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
-            <Image src="/quotetree-icon.svg" alt="" className="rounded-lg" width={44} height={36} priority />
-            QuoteTree
-          </div>
-          <Link href="/auth/signin" className="rounded-xl border-2 border-sky-300 px-8 py-2 font-semibold hover:bg-white/10 sm:px-12">
-            Log In
-          </Link>
-        </header>
+      <header className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 text-[#0c4f38] sm:gap-7 sm:px-8 sm:py-4">
+        <Image src="/quotetree-icon.svg" alt="" width={64} height={53} priority />
+        <span className="ml-auto text-xl font-bold tracking-tight sm:text-3xl">
+          QuoteTree.ai
+        </span>
+        <Link href="/auth/signin" className="rounded-xl border-2 border-current px-4 py-2 font-semibold hover:bg-emerald-50 sm:px-10">
+          Log In
+        </Link>
+      </header>
+      <div className="bg-[linear-gradient(180deg,#062e22_0%,#0c4f38_49%,#227b59_78%,white_100%)] text-white">
         <div className="mx-auto max-w-6xl px-4 pt-10 text-center sm:pt-14">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-200 sm:text-sm">
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-200 sm:text-sm">
             For low-voltage contractors
           </p>
           <h1 className="mt-5 text-balance text-[clamp(2.25rem,5.6vw,5rem)] font-extrabold leading-[1.05] tracking-[-0.045em]">
             Turn your site walk into<br />
-            <span className="text-sky-300">a quote ready to send.</span>
+            <span className="text-emerald-200">a quote ready to send.</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-blue-50 sm:text-xl">
+          <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-emerald-50 sm:text-xl">
             Tell QuoteTree AI what the job needs. It uses your parts, labor rates and margins to build a quote, draft the proposal and prepare the follow-up email.
           </p>
-          <a href="#walkthrough" className="mt-7 inline-flex items-center justify-center gap-3 rounded-xl bg-gradient-to-b from-yellow-300 to-amber-200 px-8 py-4 text-lg font-bold text-slate-950 shadow-lg hover:brightness-105">
+          <a href="#walkthrough" className="mt-7 inline-flex items-center justify-center gap-3 rounded-xl bg-emerald-200 px-8 py-4 text-lg font-bold text-[#062e22] shadow-lg hover:brightness-105">
             See how it works <ArrowDown size={20} aria-hidden />
           </a>
           <figure id="walkthrough" className="mx-auto mt-9 max-w-4xl scroll-mt-6">
@@ -78,9 +78,9 @@ export default function QuoteTreeHome() {
         <ol className="mt-12 grid gap-10 md:grid-cols-3">
           {steps.map(({ title, duration, description, Icon }, index) => (
             <li key={title}>
-              <Icon className="mb-4 text-blue-600" size={32} aria-hidden />
+              <Icon className="mb-4 text-[#0c4f38]" size={32} aria-hidden />
               <h3 className="text-xl font-bold">{index + 1}. {title}</h3>
-              <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-blue-700">
+              <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-[#0c4f38]">
                 <Clock size={16} aria-hidden /> {duration}
               </p>
               <p className="mt-4 leading-7 text-slate-600">{description}</p>
@@ -88,8 +88,8 @@ export default function QuoteTreeHome() {
           ))}
         </ol>
       </section>
-      <footer className="bg-[#07182d] py-7 text-center text-sm text-blue-100">
-        © {new Date().getFullYear()} QuoteTree. All rights reserved.
+      <footer className="bg-[#062e22] py-7 text-center text-sm text-emerald-100">
+        © {new Date().getFullYear()} QuoteTree.ai. All rights reserved.
       </footer>
     </main>
   );
