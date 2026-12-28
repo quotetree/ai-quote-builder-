@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUp, Clock, Phone, Rocket, SlidersHorizontal } from "lucide-react";
+import { Clock, Phone, Rocket, SlidersHorizontal } from "lucide-react";
 
 const steps = [
   {
@@ -86,7 +86,7 @@ export default function QuoteTreeHome() {
           ))}
         </ol>
         <div className="mt-12 text-center">
-          <WalkthroughLink backToVideo />
+          <WalkthroughLink />
         </div>
       </section>
       <footer className="bg-[#103c31] py-7 text-center text-sm text-emerald-100">
@@ -96,11 +96,10 @@ export default function QuoteTreeHome() {
   );
 }
 
-function WalkthroughLink({ backToVideo = false }: { backToVideo?: boolean }) {
-  const Arrow = backToVideo ? ArrowUp : ArrowDown;
+function WalkthroughLink() {
   return (
-    <a href="#walkthrough" className="inline-flex items-center justify-center gap-3 rounded-xl bg-[#103c31] px-8 py-4 text-lg font-bold text-white hover:bg-[#116449]">
-      See how it works <Arrow size={20} aria-hidden />
+    <a href="#walkthrough" className="inline-flex items-center justify-center rounded-xl bg-[#103c31] px-8 py-4 text-lg font-bold text-white hover:bg-[#116449]">
+      See how it works
     </a>
   );
 }
