@@ -27,7 +27,7 @@ const steps = [
   },
 ];
 
-export default function BslPage() {
+export default function VslPage() {
   return (
     <main className="bg-[#fafaf5] text-black">
       <header className="mx-auto flex max-w-6xl items-center border-b border-[#d6e1d9] px-4 py-3 text-[#0c4f38] sm:px-8 sm:py-4">
