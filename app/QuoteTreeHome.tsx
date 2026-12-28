@@ -40,8 +40,7 @@ export default function QuoteTreeHome() {
       </header>
       <div className="text-[#102e27]">
         <div className="mx-auto max-w-6xl px-4 pt-10 text-center sm:pt-14">
-          <p className="inline-flex items-center gap-2 rounded-full border border-[#cbe6c9] bg-[#ecf5e8] px-4 py-1.5 text-sm font-semibold text-[#106448]">
-            <span aria-hidden>✦</span>
+          <p className="text-sm font-semibold text-[#106448]">
             For low-voltage contractors
           </p>
           <h1 className="mt-7 text-balance text-[clamp(2.25rem,5.6vw,5rem)] font-extrabold leading-[1.05] tracking-[-0.045em]">
