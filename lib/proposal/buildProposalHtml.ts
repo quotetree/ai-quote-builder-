@@ -11,6 +11,8 @@
  * base64 data URIs so the resulting HTML has zero external dependencies.
  */
 
+import { proposalTextLayout } from "./textLayout";
+import { PRINT_HEIGHT, PRINT_WIDTH } from "./imageQuality";
 import sharp from "sharp";
 import type { TemplatePage, TemplateElement } from "@/components/proposal-template/proposalTemplateTypes";
 import type { QuoteWithProfile } from "@/components/proposal-template/QuoteBlock";
@@ -23,28 +25,7 @@ const PAGE_HEIGHT = 1056;
 // Image optimization
 // ---------------------------------------------------------------------------
 
-// Background pages are rendered at exactly the canvas size (816 × 1056).
-// Providing more pixels than that only inflates the payload with no visible
-// quality benefit in the final PDF.
-const MAX_BG_WIDTH = 816;
-const MAX_BG_HEIGHT = 1056;
-
-// Inline element images rarely need more than this. We allow slightly more
-// to accommodate images that span most of a page.
-const MAX_ELEMENT_DIMENSION = 1200;
-
-// Only run sharp on images that are actually large enough to be worth
-// processing. Tiny images (icons, logos) stay untouched.
-const OPTIMIZE_THRESHOLD_BYTES = 200_000; // 200 KB
-
-/**
- * Downscales and converts a raw image buffer to JPEG using sharp.
- * Falls back to the original buffer + reported MIME if sharp fails.
- *
- * @param rawBuf       Raw bytes fetched from the remote URL
- * @param originalMime Content-Type header value from the response
- * @param isBackground True when the image will be used as a page background
- */
+// Preserve original compressed bytes whenever the source fits the print bounds.
 async function optimizeImage(
   rawBuf: ArrayBuffer,
   originalMime: string,
@@ -52,44 +33,27 @@ async function optimizeImage(
 ): Promise<{ buf: Buffer; mime: string }> {
   const input = Buffer.from(rawBuf);
 
-  if (input.byteLength < OPTIMIZE_THRESHOLD_BYTES) {
-    // Already small enough — no processing needed.
-    return { buf: input, mime: originalMime };
-  }
+  const original = { buf: input, mime: originalMime };
+  if (input.byteLength < 200_000) return original;
 
   try {
     const img = sharp(input);
     const meta = await img.metadata();
-    const w = meta.width ?? 0;
-    const h = meta.height ?? 0;
-
-    let pipeline = sharp(input);
-
-    if (isBackground) {
-      if (w > MAX_BG_WIDTH || h > MAX_BG_HEIGHT) {
-        pipeline = pipeline.resize(MAX_BG_WIDTH, MAX_BG_HEIGHT, {
-          fit: "inside",
-          withoutEnlargement: true,
-        });
-      }
-    } else {
-      const maxDim = Math.max(w, h);
-      if (maxDim > MAX_ELEMENT_DIMENSION) {
-        pipeline = pipeline.resize(MAX_ELEMENT_DIMENSION, MAX_ELEMENT_DIMENSION, {
-          fit: "inside",
-          withoutEnlargement: true,
-        });
-      }
+    const height = isBackground ? PRINT_HEIGHT : PRINT_WIDTH;
+    if (meta.format === "svg" ||
+        ((meta.width ?? 0) <= PRINT_WIDTH && (meta.height ?? 0) <= height)) {
+      return original;
     }
 
-    const optimized = await pipeline.jpeg({ quality: 85, mozjpeg: false }).toBuffer();
-
-    console.log(
-      `[buildHtml] optimized  ${Math.round(input.byteLength / 1024)}KB → ${Math.round(optimized.byteLength / 1024)}KB  ` +
-      `(${w}×${h} → JPEG85, ${isBackground ? "bg" : "el"})`
-    );
-
-    return { buf: optimized, mime: "image/jpeg" };
+    const resized = img.rotate().resize(PRINT_WIDTH, height, {
+      fit: "inside",
+      withoutEnlargement: true,
+    });
+    if (meta.format === "png" || meta.hasAlpha) {
+      return { buf: await resized.png().toBuffer(), mime: "image/png" };
+    }
+    const buf = await resized.jpeg({ quality: 95, chromaSubsampling: "4:4:4" }).toBuffer();
+    return { buf, mime: "image/jpeg" };
   } catch (err) {
     console.warn(
       `[buildHtml] optimize failed, using original — ${err instanceof Error ? err.message : err}`
@@ -207,11 +171,13 @@ function renderElement(
       const ff = el.styles?.fontFamily?.toLowerCase().includes("times")
         ? "'Times New Roman',serif"
         : "Helvetica,Arial,sans-serif";
+      const layout = proposalTextLayout[el.type];
       const style =
         `${baseStyle}` +
         `font-size:${fs}px;color:${color};font-weight:${fw};` +
         `font-style:${fst};text-decoration:${td};text-align:${ta};` +
-        `font-family:${ff};line-height:1.4;`;
+        `font-family:${ff};line-height:${layout.lineHeight};padding:${layout.padding};` +
+        `overflow-wrap:${layout.overflowWrap};white-space:${layout.whiteSpace};`;
       // el.content is HTML from contentEditable — safe to embed directly since
       // it was produced by the user's own proposal editor.
       const content = el.content ?? (el.type === "custom_variable" && el.variableName

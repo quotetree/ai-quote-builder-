@@ -25,6 +25,8 @@ import {
   mergeStandardFields,
 } from "@/lib/proposal/standardFields";
 
+import { pdfRenderScale } from "@/lib/proposal/imageQuality";
+
 type ActiveTab = "editor" | "view" | "recipients";
 
 // ── Module-level pure async helpers (no hooks — safe to call anywhere) ────────
@@ -60,7 +62,7 @@ async function uploadQuotePNGs(
   for (let p = 1; p <= numPages; p++) {
     const pdfPage = await pdf.getPage(p);
     const baseVp = pdfPage.getViewport({ scale: 1 });
-    const viewport = pdfPage.getViewport({ scale: 816 / baseVp.width });
+    const viewport = pdfPage.getViewport({ scale: pdfRenderScale(baseVp.width, baseVp.height) });
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(viewport.width);
     canvas.height = Math.round(viewport.height);
@@ -361,9 +363,8 @@ export default function ProposalTemplateModal({
 
           for (let p = 1; p <= numPages; p++) {
             const pdfPage = await pdf.getPage(p);
-            // Scale so the rendered width matches our canvas page width (816 px)
             const baseVp = pdfPage.getViewport({ scale: 1 });
-            const viewport = pdfPage.getViewport({ scale: 816 / baseVp.width });
+            const viewport = pdfPage.getViewport({ scale: pdfRenderScale(baseVp.width, baseVp.height) });
 
             const canvas = document.createElement("canvas");
             canvas.width = Math.round(viewport.width);
@@ -1370,6 +1371,15 @@ export default function ProposalTemplateModal({
     const toastId = toast.loading(opts.mock ? "Generating quote placeholder…" : "Generating quote page…");
     try {
       const { urls, heights } = await uploadQuotePNGs(opts.quoteId, organizationId, supabase, opts.mock);
+      if (opts.replaceOldQuoteId === opts.quoteId) {
+        // A shorter quote must not silently discard annotations on removed pages.
+        for (let i = opts.atIndex; i < pages.length && pages[i].quoteId === opts.quoteId; i++) {
+          if (i >= opts.atIndex + urls.length && pages[i].elements.length) {
+            toast.error("The refreshed quote has fewer pages. Move fields off the extra pages first.", { id: toastId });
+            return;
+          }
+        }
+      }
       if (opts.replaceOldQuoteId) {
         replaceQuotePages(opts.atIndex, opts.replaceOldQuoteId, urls, heights, opts.quoteId, opts.quoteName, opts.quoteNumber);
       } else {
@@ -2101,7 +2111,7 @@ export default function ProposalTemplateModal({
                       className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-green-50 transition-colors"
                     >
                       <p className="text-sm font-medium text-gray-800 truncate">
-                        #{q.quote_number} — {q.quote_name}
+                        #{q.quote_number} — {q.quote_name}{q.id === changeQuotePageOldId && " (Refresh)"}
                       </p>
                     </button>
                   ))}

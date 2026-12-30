@@ -739,9 +739,10 @@ export function useProposalTemplate(initialPages: TemplatePage[] = []) {
           if (next[i].quoteId === oldQuoteId) count++;
           else break;
         }
+        const refreshing = oldQuoteId === newQuoteId;
         const newPages = backgroundUrls.map((url, i) => ({
-          id: generateId(),
-          elements: [] as TemplateElement[],
+          id: refreshing && i < count ? next[startIndex + i].id : generateId(),
+          elements: refreshing && i < count ? next[startIndex + i].elements : [],
           backgroundImage: url,
           pageHeight: pageHeights[i],
           quoteId: newQuoteId,

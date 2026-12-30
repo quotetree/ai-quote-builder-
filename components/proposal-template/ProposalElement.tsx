@@ -1,5 +1,7 @@
 "use client";
 
+import { PRINT_WIDTH } from "@/lib/proposal/imageQuality";
+import { proposalTextLayout } from "@/lib/proposal/textLayout";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Calendar,
@@ -302,9 +304,10 @@ export default function ProposalElement({
           onPaste={() => setTimeout(syncHeight, 0)}
           onMouseDown={(e) => e.stopPropagation()}
           data-placeholder="Type here…"
-          className="w-full outline-none px-1 leading-relaxed break-words min-h-[40px] empty:before:content-[attr(data-placeholder)] empty:before:text-gray-300 empty:before:pointer-events-none [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
+          className="w-full outline-none min-h-[40px] empty:before:content-[attr(data-placeholder)] empty:before:text-gray-300 empty:before:pointer-events-none [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5"
           style={{
             ...baseStyle,
+            ...proposalTextLayout.text,
             // In edit mode, cap height at the page boundary so text can't
             // run off the bottom. In read-only / export mode remove all
             // clipping so every line renders fully — overflowY:hidden can
@@ -333,9 +336,16 @@ export default function ProposalElement({
         const objectUrl = URL.createObjectURL(file);
         const img = new window.Image();
         img.onload = () => {
-          // Cap the longest edge at 1 400 px to keep the DataURL small enough
-          // to fit in a Supabase JSONB column and avoid network-payload issues.
-          const MAX_DIM = 1400;
+          // Bound inline data stored with the proposal while keeping small logos intact.
+          const MAX_DIM = PRINT_WIDTH;
+          if (img.width <= MAX_DIM && img.height <= MAX_DIM && file.size <= 1_000_000 &&
+              ["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+            URL.revokeObjectURL(objectUrl);
+            const reader = new FileReader();
+            reader.onload = () => onContentChange(id, String(reader.result));
+            reader.readAsDataURL(file);
+            return;
+          }
           let { width: w, height: h } = img;
           if (w > MAX_DIM || h > MAX_DIM) {
             if (w >= h) { h = Math.round((h * MAX_DIM) / w); w = MAX_DIM; }
@@ -347,8 +357,9 @@ export default function ProposalElement({
           const ctx = canvas.getContext("2d");
           URL.revokeObjectURL(objectUrl);
           if (!ctx) return;
+          ctx.imageSmoothingQuality = "high";
           ctx.drawImage(img, 0, 0, w, h);
-          onContentChange(id, canvas.toDataURL("image/jpeg", 0.82));
+          onContentChange(id, canvas.toDataURL(file.type === "image/jpeg" ? "image/jpeg" : "image/webp", 0.95));
         };
         img.onerror = () => URL.revokeObjectURL(objectUrl);
         img.src = objectUrl;
@@ -475,8 +486,8 @@ export default function ProposalElement({
         <div className="flex w-full items-start justify-start"
           onMouseDown={(event) => event.stopPropagation()}
           style={{ fontSize: styles.fontSize, fontFamily: styles.fontFamily, color: styles.color }}>
-          <span title={label} className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] leading-tight py-0.5 select-none ${filled
-            ? "px-1" : "px-2 rounded-sm bg-[#fef08a] text-black"}`}>
+          <span title={label} style={filled ? proposalTextLayout.custom_variable : undefined}
+            className={`min-w-0 select-none ${filled ? "" : "whitespace-pre-wrap [overflow-wrap:anywhere] leading-tight py-0.5 px-2 rounded-sm bg-[#fef08a] text-black"}`}>
             {label}
           </span>
         </div>
