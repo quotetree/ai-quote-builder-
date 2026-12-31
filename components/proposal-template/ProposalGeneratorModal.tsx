@@ -7,6 +7,7 @@ export interface ProposalOption {
   id: string;
   quote_id: string;
   quote_name: string;
+  quote_number: string;
   project_name: string;
 }
 
@@ -43,6 +44,7 @@ export default function ProposalGeneratorModal({
     if (!q) return proposals;
     return proposals.filter(
       (p) =>
+        p.quote_number.toLowerCase().includes(q) ||
         p.quote_name.toLowerCase().includes(q) ||
         p.project_name.toLowerCase().includes(q)
     );

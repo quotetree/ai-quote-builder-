@@ -65,6 +65,13 @@ describe("project proposal navigation", () => {
     assert.deepEqual(available.map((q) => q.id), ["q3", "q2"]);
   });
 
+  it("finds a revision by its base or full number", () => {
+    const revised = { ...quote(1, true), quote_number: "Q-1001-R12" };
+    assert.ok(matchesProposal(revised, "Q-1001"));
+    assert.ok(matchesProposal(revised, "q-1001-r12"));
+    assert.equal(matchesProposal(revised, "Q-1001-R2"), false);
+  });
+
   it("lists only saved proposals, newest update first, and searches names, numbers and status", () => {
     const { initial, saved, available } = projectProposals([quote(1, true), quote(3), quote(2, true)]);
     assert.equal(initial, null);

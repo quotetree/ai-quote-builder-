@@ -708,6 +708,7 @@ export async function submitEditedQuote(
         // Note: parent_quote_id stays null - we're updating the same quote record
       })
       .eq("id", session.quote_id)
+      .eq("version_number", currentQuote.version_number)
       .select()
       .single();
     

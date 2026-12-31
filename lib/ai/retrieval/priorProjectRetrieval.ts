@@ -24,7 +24,7 @@ function buildProfileText(
 
   for (const q of quotes.slice(0, 5)) {
     lines.push(
-      `Quote: ${q.quote_name} v${q.version_number} — ${q.status} — total ${q.total_price}`,
+      `Quote: ${q.quote_name} #${q.quote_number} v${q.version_number} — ${q.status} — total ${q.total_price}`,
     );
     if (q.scope_of_work?.trim()) {
       lines.push(`Scope: ${q.scope_of_work.trim().slice(0, 800)}`);
@@ -62,7 +62,7 @@ export async function upsertProjectRetrievalProfile(
   const [{ data: quotes }, { data: sheets }] = await Promise.all([
     supabase
       .from("quotes")
-      .select("id, quote_name, version_number, status, total_price, scope_of_work, quote_items(product_name)")
+      .select("id, quote_name, quote_number, version_number, status, total_price, scope_of_work, quote_items(product_name)")
       .eq("project_id", projectId)
       .order("updated_at", { ascending: false })
       .limit(5),

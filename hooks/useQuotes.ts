@@ -84,33 +84,6 @@ export function useQuotes(projectId?: string) {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Not authenticated");
 
-      // Get all quotes for this project to determine next quote number
-      const { data: projectQuotes, error: quotesError } = await supabase
-        .from("quotes")
-        .select("quote_number")
-        .eq("project_id", projectId)
-        .order("created_at", { ascending: false });
-
-      if (quotesError) throw quotesError;
-
-      // Find the highest quote number and increment
-      let nextNumber = 1;
-      if (projectQuotes && projectQuotes.length > 0) {
-        const numbers = projectQuotes
-          .map((q) => {
-            const match = q.quote_number.match(/Q-(\d+)/);
-            return match ? parseInt(match[1], 10) : 0;
-          })
-          .filter((n) => n > 0);
-        
-        if (numbers.length > 0) {
-          nextNumber = Math.max(...numbers) + 1;
-        }
-      }
-
-      // Generate quote number with leading zeros (Q-0001, Q-0002, etc.)
-      const quoteNumber = `Q-${String(nextNumber).padStart(4, '0')}`;
-      
       // Calculate expiration date (3 months from now)
       const expirationDate = new Date();
       expirationDate.setMonth(expirationDate.getMonth() + 3);
@@ -121,7 +94,6 @@ export function useQuotes(projectId?: string) {
         .insert({
           project_id: projectId,
           user_id: user.id,
-          quote_number: quoteNumber,
           quote_name: quoteName,
           expiration_date: expirationDate.toISOString().split('T')[0],
           ...quoteData,
@@ -250,32 +222,6 @@ export function useQuotes(projectId?: string) {
       if (fetchError) throw fetchError;
       if (!originalQuote) throw new Error("Quote not found");
 
-      // Get all quotes for this project to determine next quote number
-      const { data: projectQuotes, error: quotesError } = await supabase
-        .from("quotes")
-        .select("quote_number")
-        .eq("project_id", originalQuote.project_id)
-        .order("created_at", { ascending: false });
-
-      if (quotesError) throw quotesError;
-
-      // Find the highest quote number and increment
-      let nextNumber = 1;
-      if (projectQuotes && projectQuotes.length > 0) {
-        const numbers = projectQuotes
-          .map((q) => {
-            const match = q.quote_number.match(/Q-(\d+)/);
-            return match ? parseInt(match[1], 10) : 0;
-          })
-          .filter((n) => n > 0);
-        
-        if (numbers.length > 0) {
-          nextNumber = Math.max(...numbers) + 1;
-        }
-      }
-
-      // Generate new quote number with leading zeros (Q-0001, Q-0002, etc.)
-      const quoteNumber = `Q-${String(nextNumber).padStart(4, '0')}`;
       const duplicateQuoteName = `${originalQuote.quote_name} - Copy`;
 
       // Duplicate linked spreadsheet so edit opens the copy, not the original
@@ -318,7 +264,6 @@ export function useQuotes(projectId?: string) {
         .insert({
           project_id: originalQuote.project_id,
           user_id: user.id,
-          quote_number: quoteNumber,
           quote_name: duplicateQuoteName,
           version_number: 1,
           status: 'draft', // Always start as draft

@@ -1003,12 +1003,11 @@ export default function SpreadsheetEditor({
       // Resolve an existing quote: explicit edit context, or spreadsheet link
       let existingQuoteId = editQuoteId ?? null;
       let existingVersion = editVersion ?? null;
-      let existingQuoteNumber = editQuoteNumber ?? null;
 
       if (!existingQuoteId) {
         const { data: linked } = await supabase
           .from("quotes")
-          .select("id, quote_number, version_number")
+          .select("id, version_number")
           .eq("spreadsheet_id", spreadsheet.id)
           .order("created_at", { ascending: false })
           .limit(1)
@@ -1021,7 +1020,6 @@ export default function SpreadsheetEditor({
         if (linked) {
           existingQuoteId = linked.id;
           existingVersion = linked.version_number ?? 1;
-          existingQuoteNumber = linked.quote_number;
         }
       }
 
@@ -1030,13 +1028,16 @@ export default function SpreadsheetEditor({
         const baseVersion = existingVersion ?? 1;
         const newVersion = baseVersion + 1;
 
-        const { error: quoteError } = await supabase
+        const { data: revised, error: quoteError } = await supabase
           .from("quotes")
           .update({
             ...quotePayload,
             version_number: newVersion,
           })
-          .eq("id", existingQuoteId);
+          .eq("id", existingQuoteId)
+          .eq("version_number", baseVersion)
+          .select("quote_number")
+          .single();
 
         if (quoteError) throw quoteError;
 
@@ -1048,24 +1049,16 @@ export default function SpreadsheetEditor({
         if (deleteItemsError) throw deleteItemsError;
 
         quoteId = existingQuoteId;
-        quoteNumber = existingQuoteNumber ?? "";
+        quoteNumber = revised.quote_number;
         savedVersion = newVersion;
       } else {
         // ── New quote ─────────────────────────────────────────────────────
-        const { count } = await supabase
-          .from("quotes")
-          .select("*", { count: "exact", head: true })
-          .eq("project_id", spreadsheet.project_id);
-
-        quoteNumber = `Q-${String((count || 0) + 1).padStart(4, "0")}`;
-
         const { data: quote, error: quoteError } = await supabase
           .from("quotes")
           .insert({
             ...quotePayload,
             project_id: spreadsheet.project_id,
             user_id: user.id,
-            quote_number: quoteNumber,
             version_number: 1,
           })
           .select()
@@ -1073,6 +1066,7 @@ export default function SpreadsheetEditor({
 
         if (quoteError) throw quoteError;
         quoteId = quote.id;
+        quoteNumber = quote.quote_number;
         savedVersion = 1;
       }
 

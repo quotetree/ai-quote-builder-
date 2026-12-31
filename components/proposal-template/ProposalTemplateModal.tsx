@@ -874,6 +874,7 @@ export default function ProposalTemplateModal({
               return {
                 id: row.id as string,
                 quote_id: row.quote_id as string,
+                quote_number: q?.quote_number ?? "",
                 quote_name: q?.quote_name ?? "",
                 project_name: q?.projects?.project_name ?? "",
               };
